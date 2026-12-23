@@ -1,0 +1,35 @@
+# PAD 替代搜尋（PWA）
+
+- **找技能**：選擇主動或隊長技能效果，設定最少數值、回合、Loop、顏色和對象，找出同時具備的寵物。
+- **找替代**：輸入缺少的寵物編號，找出技能或覺醒相似的隊員或武器。
+
+網址：<https://bgorhoball.github.io/pad-skill-finder/>
+
+只供個人使用，與 GungHo 無關。
+
+```sh
+npm start        # http://localhost:8080
+npm test
+npm run coverage -- <PADDashFormation>/monsters-info   # 找出解析器未認得的技能用字
+```
+
+純靜態檔案，不需要建置。GitHub Pages 直接發佈 `main` 分支。
+
+## 資料來源
+
+- 執行時直接讀取 [PADDashFormation](https://github.com/Mapaler/PADDashFormation) 的 `ckey.json`、`mon_ja.json`、`skill_ja.json`。這些是維護者從日版遊戲擷取的資料，由維護者人手更新。
+- 每次開啟先比對 `ckey.json`，有新版才下載，並存入 IndexedDB 供離線使用。
+- 只公布、未在遊戲推出的寵物不會有資料。
+- 寵物資料版權屬 GungHo Online Entertainment。本 app 不包含遊戲圖片，repo 也不存放寵物資料。
+
+## 結構
+
+| 檔案 | 用途 |
+|---|---|
+| `core/data.js` | 下載、精簡、快取資料 |
+| `core/skills.js` | 把日文技能說明拆成效果、數值、回合、目標 |
+| `core/awakenings.js` | 覺醒名稱和大小覺醒折算 |
+| `core/match.js` | 比對和排名 |
+| `core/leader.js` | 隊長技能分類 |
+| `core/search.js` | 按技能條件搜尋 |
+| `app.js`、`ui.js`、`views/` | 介面 |

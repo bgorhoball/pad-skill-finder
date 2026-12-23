@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { countAwakenings } from '../core/awakenings.js';
+import { parseText, parseSkill, describe as text } from '../core/skills.js';
+import { requirements, findSubstitutes, coverage, MUST } from '../core/match.js';
+import { slim, hydrate } from '../core/data.js';
+import { searchCards, satisfy, conditionsFrom } from '../core/search.js';
+import { parseLeader, describeLeader } from '../core/leader.js';
+import { EFFECTS } from '../core/skills.js';
+
+const labels = s => parseText(s).map(text);
+
+test('大覺醒折算成小覺醒，並忽略輔助覺醒和語音', () => {
+  assert.deepEqual([...countAwakenings([56, 21, 49, 63, 68])], [[21, 3], [11, 5]]);
+});
+
+test('回合只套用到它後面的效果', () => {
+  assert.deepEqual(labels('8ターンの間、自分のダメージ上限値が260億。3ターンの間、\nダメージ吸収と属性吸収を無効化、ダメージ無効を貫通。'),
+    ['自己傷害上限 260 億・8 回合', '無效化傷害吸收・3 回合', '無效化屬性吸收・3 回合', '貫穿傷害無效・3 回合']);
+});
+
+test('並列的倍率和目標', () => {
+  assert.deepEqual(labels('1ターンの間、回復力、火と木属性の攻撃力が4倍、6コンボ加算。'),
+    ['回復力提升 4 倍・1 回合', '火木屬性攻擊力提升 4 倍・1 回合', '增加連擊 6 連擊・1 回合']);
+});
+
+test('寶珠、盤面、減傷和異常回復', () => {
+  assert.deepEqual(labels('1ターンの間、盤面が7×6マス、ダメージを80％軽減。[ロック]を解除し、[火][木]を21個ずつ生成。全ドロップを強化。'),
+    ['減傷 80%・1 回合', '盤面變 7×6・1 回合', '解除鎖定', '生成：火木 21 粒', '強化寶珠']);
+  assert.deepEqual(labels('消せないドロップ、バインド、覚醒無効を全回復。シールドを1~4つ破壊。'),
+    ['完全解除覺醒無效', '完全解除無法消珠', '完全解除封鎖', '破壞護盾 4 個']);
+});
+
+test('會進化的技能逐段解析，CD 取滿技能', () => {
+  const s = { 1: { id: 1, type: 232, params: [2, 3], maxLevel: 6, initialCooldown: 16, description: '' },
+    2: { id: 2, name: 'A', type: 116, maxLevel: 6, initialCooldown: 16, description: '敵の行動を2ターン遅らせる。スキルが進化。' },
+    3: { id: 3, name: 'B', type: 116, maxLevel: 1, initialCooldown: 9, description: '覚醒無効を全回復。' } };
+  const r = parseSkill(s[1], id => s[id]);
+  assert.deepEqual([r.cd, r.stages.length, r.stages[1].effects[0].key], [11, 2, 'unAwoken']);
+});
+
+test('數值、回合或目標不足時只算部分符合', () => {
+  const need = { key: 'cap', value: 300, turns: 5, target: '自己' };
+  assert.equal(coverage(need, { key: 'cap', value: 400, turns: 5, target: '自己' }), 1);
+  assert.equal(coverage(need, { key: 'cap', value: 300, turns: 5, target: '全隊' }), 1);
+  assert.ok(coverage(need, { key: 'cap', value: 200, turns: 5, target: '自己' }) < 1);
+  assert.ok(coverage(need, { key: 'cap', value: 300, turns: 5, target: '左側' }) < 1);
+  assert.equal(coverage(need, { key: 'haste', value: 3 }), 0);
+});
+
+const mon = (id, x = {}) => ({ id, name: `M${id}`, enabled: true, attrs: [0], rarity: 7, hp: { max: 1 }, atk: { max: 1 }, rcv: { max: 1 }, awakenings: [], superAwakenings: [], canAssist: true, activeSkillId: 1, ...x });
+const skills = [null,
+  { id: 1, name: 's1', type: 1, maxLevel: 1, initialCooldown: 5, description: '3ターンの間、ダメージ吸収を無効化。シールドを2つ破壊。' },
+  { id: 2, name: 's2', type: 1, maxLevel: 1, initialCooldown: 5, description: '3ターンの間、ダメージ吸収を無効化。' }];
+const run = (mons, role, tweak = () => {}, opt = {}) => {
+  const db = hydrate(slim(mons, skills)), t = db.byId.get(1), q = requirements(t, role);
+  tweak(q);
+  return findSubstitutes(t, db.cards, q, { role, ...opt }).map(r => r.card.id);
+};
+
+test('隊員：排除本身和變身型態，符合較多的排前面', () => {
+  const m = [mon(1, { awakenings: [56], henshinTo: [2] }), mon(2, { awakenings: [56], henshinFrom: [1] }), mon(3, { activeSkillId: 2 }), mon(4, { awakenings: [21, 21] }), mon(5, { enabled: false, awakenings: [56] })];
+  assert.deepEqual(run(m, 'member'), [4, 3]);
+});
+
+test('必須的條件不符合就排除', () => {
+  const m = [mon(1), mon(3, { activeSkillId: 2 }), mon(4)];
+  assert.deepEqual(run(m, 'member', q => { q.find(r => r.effect?.key === 'shield').state = MUST; }), [4]);
+});
+
+test('武器：只列可繼承的，而且只有輔助覺醒才計算覺醒', () => {
+  const m = [mon(1, { awakenings: [49, 56] }), mon(3, { awakenings: [56] }), mon(4, { awakenings: [49, 21, 21] }), mon(5, { canAssist: false, awakenings: [49, 56] })];
+  assert.deepEqual(run(m, 'assist'), [4, 3]);
+});
+
+test('隊員：不推薦裝備類寵物', () => {
+  assert.deepEqual(run([mon(1), mon(3, { awakenings: [49] }), mon(4)], 'member'), [4]);
+});
+
+test('只看我有的：變身後的寵物按變身前那隻計算', () => {
+  const m = [mon(1), mon(3), mon(4, { henshinTo: [6] }), mon(6, { henshinFrom: [4] })];
+  assert.deepEqual(run(m, 'member', undefined, { owned: new Set([4]) }).sort(), [4, 6]);
+});
+
+test('超覺醒可補足缺口', () => {
+  const db = hydrate(slim([mon(1, { awakenings: [56] }), mon(3, { superAwakenings: [27, 56] })], skills));
+  const t = db.byId.get(1), [r] = findSubstitutes(t, db.cards, requirements(t, 'member'), {});
+  assert.equal(r.superPick.id, 56);
+  assert.equal(Math.round(r.score * 100), 100);
+});
+
+test('同類效果的數值和回合不會混在一起', () => {
+  const e = parseText('1ターンの間、ダメージを80%軽減。5ターンの間、ダメージを30%軽減。');
+  assert.equal(e.length, 2);
+  assert.equal(satisfy({ key: 'reduce', value: 80, turns: 5 }, e), null);
+  assert.equal(satisfy({ key: 'reduce', value: 80 }, e).length, 1);
+});
+
+test('No. 6238：與 PADHelper 截圖一致', () => {
+  const s = { id: 1, name: '', type: 116, maxLevel: 19, initialCooldown: 20, description: 'HPが1になるが、敵1体に攻撃力×200倍の水属性攻撃。2ターンの間、ダメージ吸収を無効化。' };
+  const p = parseSkill(s, () => null);
+  assert.equal(p.cd, 2);
+  assert.deepEqual(p.stages[0].effects.map(text), ['自殘', '單體大炮 200 倍', '無效化傷害吸收・2 回合']);
+  assert.ok(p.stages[0].effects[2].loop);
+  assert.deepEqual(parseLeader({ description: '水属性の攻撃力と回復力が6倍。操作時間が3秒延長。水を4個つなげて消すとダメージを81％軽減、攻撃力が8倍。' }).effects.map(describeLeader),
+    ['延長操作時間 3 秒', '減傷 81 %', '攻擊力提升 8 倍', '回復力提升 6 倍', '相連消除']);
+});
+
+test('重力、寶珠形狀和傷害上限的分類', () => {
+  const keys = s => parseText(s).map(e => e.mode || e.key);
+  assert.deepEqual(keys('敵の残りHPが30%減少。部位の残りHPが40%減少。敵のHP15%分のダメージ。HPが50%減少。'), ['gravity', 'gravityPart', 'gravityMax', 'selfHp']);
+  assert.deepEqual(keys('右端1列を[火]に、最上段横1列を[水]に変化。L字型に[木]を1つ生成。3×3の正方形に[光]を1つ生成。'), ['row', 'col', 'L', 'square'].sort((a, b) => ['col', 'row', 'L', 'square'].indexOf(a) - ['col', 'row', 'L', 'square'].indexOf(b)));
+  assert.deepEqual(labels('9ターンの間、ダメージ上限値がサブは90億、自分は900億。'), ['隊員傷害上限 90 億・9 回合', '自己傷害上限 900 億・9 回合']);
+});
+
+test('顏色條件：可由多個效果合力做到，也可限定只有這些顏色', () => {
+  const e = parseText('盤面を[火][水][回復]に変化。');
+  assert.ok(satisfy({ key: 'orbs', mode: 'board', colors: ['火', '水'] }, e));
+  assert.equal(satisfy({ key: 'orbs', mode: 'board', colors: ['火', '水'], exact: true }, e), null);
+  assert.ok(satisfy({ key: 'orbs', colors: ['火', '木'] }, parseText('[水]を[火]に変化。[木]を3個生成。')));
+});
+
+test('搜尋：多個條件要同時符合，並可限武器', () => {
+  const db = hydrate(slim([mon(1), mon(2, { activeSkillId: 2 }), mon(3, { canAssist: false })], skills));
+  const ids = f => searchCards(db.cards, f).map(r => r.card.id);
+  assert.deepEqual(ids({ active: [{ key: 'voidDamage', turns: 3 }] }), [3, 2, 1]);
+  assert.deepEqual(ids({ active: [{ key: 'voidDamage' }, { key: 'shield', value: 2 }] }), [3, 1]);
+  assert.deepEqual(ids({ active: [{ key: 'shield' }], role: 'assist' }), [1]);
+  assert.deepEqual(ids({ active: [{ key: 'shield', value: 3 }] }), []);
+});
+
+test('搜尋覺醒：超覺醒最多補一項', () => {
+  const db = hydrate(slim([mon(1, { awakenings: [56], superAwakenings: [27, 43] })], skills));
+  const n = (awakenings, withSuper = true) => searchCards(db.cards, { awakenings, withSuper }).length;
+  assert.equal(n([{ base: 21, count: 2 }, { base: 27, count: 1 }]), 1);
+  assert.equal(n([{ base: 21, count: 2 }, { base: 27, count: 1 }], false), 0);
+  assert.equal(n([{ base: 27, count: 1 }, { base: 43, count: 1 }]), 0);
+});
+
+test('由寵物技能產生的條件一定找得到牠自己', () => {
+  const e = parseText('5ターンの間、自分のダメージ上限値が300億、ダメージを40%軽減。シールドを2つ破壊。[ロック]を解除し、[火][水]を5個ずつ生成。');
+  for (const c of conditionsFrom(e, EFFECTS)) assert.ok(satisfy(c, e), c.key);
+});
