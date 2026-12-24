@@ -33,6 +33,6 @@ npm run coverage -- <PADDashFormation>/monsters-info   # 找出解析器未認�
 | `core/match.js` | 比對和排名 |
 | `core/leader.js` | 隊長技能分類 |
 | `core/guide.js` | 覺醒的繁中說明 |
-| `icon.js` | 自製覺醒圖示（不使用遊戲圖片） |
+| `icon.js` | 自製覺醒圖示；連按兩下右上角的按鈕可改用遊戲圖示（由 PADDashFormation 載入，不存放在這裡） |
 | `core/search.js` | 按技能條件搜尋 |
 | `app.js`、`ui.js`、`views/` | 介面 |

@@ -1,6 +1,7 @@
 import { loadCached, update, hydrate } from './core/data.js';
 import { isEquipment } from './core/match.js';
-import { h, button } from './ui.js';
+import { h, button, store } from './ui.js';
+import { setGameIcons, gameIcons } from './icon.js';
 import { renderSkill } from './views/skill.js';
 import { renderMonster } from './views/monster.js';
 import { renderBox } from './views/box.js';
@@ -65,5 +66,24 @@ async function start() {
     else { say('下載資料失敗，請檢查網路後重試。', true); main.replaceChildren(h('div', { class: 'row' }, button('重試', () => location.reload(), 'primary'))); }
   }
 }
+
+// 隱藏功能：連按兩下右上角的按鈕，切換自製圖示和遊戲圖示
+let toast = 0;
+function flash(text) {
+  $('toast').textContent = text;
+  $('toast').hidden = false;
+  clearTimeout(toast);
+  toast = setTimeout(() => { $('toast').hidden = true; }, 2000);
+}
+addEventListener('toggle-icons', async () => {
+  const on = !gameIcons();
+  try {
+    if (on) flash('載入遊戲圖示…');
+    await setGameIcons(on);
+    store.set('gameIcons', on);
+    flash(on ? '已改用遊戲圖示' : '已改用自製圖示');
+  } catch (err) { console.error(err); flash('載入遊戲圖示失敗，請檢查網路'); }
+});
+if (store.get('gameIcons', false)) setGameIcons(true).catch(console.error);
 start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);

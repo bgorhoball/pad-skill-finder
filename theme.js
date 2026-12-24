@@ -1,7 +1,7 @@
 // 在畫面出現前套用，避免閃一下另一個顏色
 (() => {
   const NAME = { auto: '自動', light: '淺色', dark: '深色' }, NEXT = { auto: 'light', light: 'dark', dark: 'auto' };
-  let t = 'auto';
+  let t = 'auto', timer = 0;
   try { t = localStorage.getItem('theme') || 'auto'; } catch { /* 無法讀取時跟隨系統 */ }
   if (!NAME[t]) t = 'auto';
   const night = matchMedia('(prefers-color-scheme: dark)');
@@ -15,6 +15,10 @@
   night.addEventListener('change', apply);
   addEventListener('DOMContentLoaded', () => {
     apply();
-    document.getElementById('theme').addEventListener('click', () => { t = NEXT[t]; try { localStorage.setItem('theme', t); } catch { /* 只在這次生效 */ } apply(); });
+    document.getElementById('theme').addEventListener('click', () => {
+      // 按一下換顏色，連按兩下換覺醒圖示，所以要稍等才知道是哪一種
+      if (timer) { clearTimeout(timer); timer = 0; dispatchEvent(new Event('toggle-icons')); return; }
+      timer = setTimeout(() => { timer = 0; t = NEXT[t]; try { localStorage.setItem('theme', t); } catch { /* 只在這次生效 */ } apply(); }, 300);
+    });
   });
 })();

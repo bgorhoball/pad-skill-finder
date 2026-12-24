@@ -1,4 +1,5 @@
-// 覺醒圖示：全部由程式畫出，不使用遊戲圖片。形狀類畫消珠的排法，其餘用底色加一兩個字。
+// 覺醒圖示：預設全部由程式畫出。形狀類畫消珠的排法，其餘用底色加一兩個字。
+// 使用者可以改用遊戲圖示；圖片在那時才由 PADDashFormation 載入，不放在這個 repo。
 import { awakening, awakeningName } from './core/awakenings.js';
 
 const C = ['#e2483d', '#3c84e0', '#2f9e57', '#c9970c', '#9254c8'];
@@ -30,9 +31,48 @@ const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, a, ...kids) => { const el = document.createElementNS(NS, tag); for (const k in a) el.setAttribute(k, a[k]); el.append(...kids); return el; };
 export const hasIcon = id => !!D[awakening(id).base];
 
+// ---- 遊戲圖示：一張直向長圖，每格 32px，第 N 格就是覺醒 N ----
+const SPRITE = 'https://raw.githubusercontent.com/Mapaler/PADDashFormation/master/images/awoken.png';
+const STORE = 'game-icons';
+let sprite = null; // { url, width, height }
+
+async function use(res) {
+  const url = URL.createObjectURL(await res.blob());
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const old = sprite?.url;
+  sprite = { url, width: img.naturalWidth, height: img.naturalHeight };
+  repaint();
+  if (old) URL.revokeObjectURL(old);
+}
+async function download() {
+  const res = await fetch(SPRITE, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  await (await caches.open(STORE)).put(SPRITE, res.clone()).catch(() => {}); // 存不到時只是離線不能用
+  await use(res);
+}
+const repaint = () => document.querySelectorAll('.awkicon').forEach(el => el.replaceWith(icon(+el.dataset.id)));
+
+/** 開或關遊戲圖示。先用手機上的一份，再在背景更新 */
+export async function setGameIcons(on) {
+  if (!on) { if (sprite) URL.revokeObjectURL(sprite.url); sprite = null; repaint(); return; }
+  const saved = await caches.match(SPRITE).catch(() => null);
+  if (!saved) return download();
+  await use(saved);
+  download().catch(() => {});
+}
+export const gameIcons = () => !!sprite;
+
+function gameIcon(id) {
+  return s('svg', { viewBox: '0 0 32 32', class: 'awkicon', role: 'img', 'aria-label': awakeningName(id), 'data-id': id }, s('title', {}, awakeningName(id)),
+    s('image', { href: sprite.url, x: 0, y: -32 * id, width: sprite.width, height: sprite.height }));
+}
+
 export function icon(id) {
+  if (sprite && (id + 1) * 32 <= sprite.height) return gameIcon(id);
   const a = awakening(id), d = D[a.base] || { bg: GREY, t: `#${id}` };
-  const svg = s('svg', { viewBox: '0 0 32 32', class: 'awkicon', role: 'img', 'aria-label': awakeningName(id) }, s('title', {}, awakeningName(id)), s('rect', { width: 32, height: 32, rx: 7, fill: d.bg }));
+  const svg = s('svg', { viewBox: '0 0 32 32', class: 'awkicon', role: 'img', 'aria-label': awakeningName(id), 'data-id': id }, s('title', {}, awakeningName(id)), s('rect', { width: 32, height: 32, rx: 7, fill: d.bg }));
   if (d.shield) svg.append(s('path', { d: 'M16 2.5 28 6v10c0 7-5 11.5-12 14C9 27.5 4 23 4 16V6Z', fill: 'none', stroke: '#fff', 'stroke-opacity': .75, 'stroke-width': 1.5 }));
   if (d.p) P[d.p].forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '#') svg.append(s('circle', { cx: (d.p === 'twelve' ? 7 : 5) + x * (d.p === 'twelve' ? 6 : 5.5), cy: 5 + y * 5.5, r: 2.5, fill: d.color })); }));
   if (d.orb) {

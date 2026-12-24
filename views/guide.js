@@ -49,9 +49,9 @@ export function renderGuide(main, db, focusId) {
   };
   main.replaceChildren(
     h('section', { class: 'panel' }, h('h1', {}, '覺醒解說'),
-      h('p', {}, '按圖示可找出有這個覺醒的寵物，下面的數字是數量。圖示右上角的數字代表＋版，等於那麼多個普通版。'),
+      h('p', {}, '按圖示可找出有這個覺醒的寵物，下面的數字是數量。自製圖示右上角的數字代表＋版，等於那麼多個普通版。'),
       h('p', {}, '大字是發動條件，下面的小字是發動後的效果。'),
-      h('p', { class: 'dim' }, `數值核對到 ${CHECKED}。圖示是自製的，跟遊戲不同。`), q, h('div', { class: 'row' }, recent)),
+      h('p', { class: 'dim' }, `數值核對到 ${CHECKED}。預設圖示是自製的，跟遊戲不同。`), q, h('div', { class: 'row' }, recent)),
     unknown.length > 0 && h('section', { class: 'panel' }, h('h2', {}, '遊戲新增、還未有說明的覺醒'), h('div', { class: 'awkrow' }, unknown.map(find))) || '',
     ...sections, none);
   filter();

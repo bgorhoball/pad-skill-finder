@@ -103,3 +103,5 @@ main input[type=search] { width: 100%; }
 .entry { padding: 12px 16px; } main > section > .results:has(.entry) { gap: 8px; }
 .entry.one { display: grid; grid-template-columns: 60px 1fr; column-gap: 12px; } .entry.one > * { grid-column: 2; }
 .entry.one > .awkrow { grid-column: 1; grid-row: 1 / span 3; align-self: center; } .entry.one .dim { margin-bottom: 0; }
+#theme { touch-action: manipulation; user-select: none; }
+#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--bg); white-space: nowrap; z-index: 1; }
