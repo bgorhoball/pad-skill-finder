@@ -24,7 +24,7 @@ export function renderGuide(main, db, focusId) {
     return h('button', { type: 'button', class: 'awkbtn', disabled: off, 'aria-label': `找有${awakeningName(id)}的寵物，${num} 隻`, onclick: () => { setAwakening(id); location.hash = ''; } }, icon(id), h('small', {}, num ? num.toLocaleString() : '未有'));
   };
   const entry = e => {
-    const el = h('li', { class: 'panel entry' },
+    const el = h('li', { class: `panel entry${e.ids.length === 1 ? ' one' : ''}` },
       h('div', {}, h('strong', {}, e.name), e.isNew && h('span', { class: 'ver new' }, `${e.isNew} 新增`), e.changed && h('span', { class: 'ver' }, `${e.changed} 調整`)),
       h('p', { class: 'when' }, e.when), h('p', { class: 'dim' }, e.gives), h('div', { class: 'awkrow' }, e.ids.map(find)));
     el.search = `${e.name}${e.when}${e.gives}${e.ids.map(awakeningName).join('')}`.toLowerCase();
