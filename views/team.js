@@ -1,0 +1,172 @@
+import { h, button, segment, select, ownButton, awkIcons, owned, saveOwned } from '../ui.js';
+import { icon } from '../icon.js';
+import { awakeningName, ASSIST_AWAKENING } from '../core/awakenings.js';
+import { POSITIONS, emptySlots, copySlots, summarize, compareTeams, parseTeam, cleanTeam, newId, resonance } from '../core/team.js';
+import { loadTeams, saveTeams, startPicking, stopPicking } from '../picking.js';
+import { setWearer } from './parts.js';
+import { setWeapon } from './weapon.js';
+
+let db, root, teams, team, mode = 'orig', form = 'as';
+const save = () => saveTeams(teams);
+const safeLink = s => { try { const u = new URL(s); return /^https?:$/.test(u.protocol) ? u.href : null; } catch { return null; } };
+const dots = c => c.attrs.filter(a => a >= 0).map(a => h('span', { class: `attr attr${a}` }));
+const has = c => owned.has(c.id) || c.transformsFrom.some(id => owned.has(id));
+
+export function renderTeams(main, data, id, which) {
+  root = main; db = data; stopPicking();
+  teams = loadTeams();
+  team = teams.find(t => t.id === id) || null;
+  if (!team) return paintList();
+  mode = team.trial && which !== 'orig' ? 'trial' : 'orig';
+  paintTeam();
+}
+
+// ---- 隊伍清單 ----
+function add(slots, name = '') {
+  const t = { id: newId(), name, link: '', note: '', slots, trial: null };
+  teams.unshift(t); save();
+  location.hash = `team/${t.id}`;
+}
+function paintList() {
+  const paste = h('textarea', { id: 'paste', placeholder: '14405 12024 14452 14470' });
+  const msg = h('p', { class: 'dim', role: 'status' });
+  root.replaceChildren(
+    h('section', { class: 'panel' }, h('h1', {}, '隊伍'),
+      h('p', {}, '記下別人的隊伍，再試換成你有的寵物，比較差別。'),
+      h('div', { class: 'row' }, button('＋ 新增隊伍', () => add(emptySlots()), 'primary')),
+      h('details', {}, h('summary', { class: 'dim' }, '一次貼上全部編號'),
+        h('label', { for: 'paste' }, '由隊長開始，武器寫在隊員後面，用空格或換行分隔'), paste,
+        h('div', { class: 'row' }, button('建立', () => {
+          const { slots, unknown } = parseTeam(paste.value, db.byId);
+          if (!slots[0].m) { msg.textContent = '找不到可用的編號。'; return; }
+          add(slots);
+          if (unknown.length) alert(`這些編號沒有放進隊伍：${unknown.join('、')}`);
+        })), msg)),
+    h('ul', { class: 'results' }, teams.map(t => {
+      const cards = t.slots.map(s => db.byId.get(s.m)).filter(Boolean);
+      const missing = t.slots.flatMap(s => [s.m, s.w]).map(x => db.byId.get(x)).filter(c => c && !has(c)).length;
+      return h('li', {}, h('a', { class: 'panel teamcard', href: `#team/${t.id}` },
+        h('strong', {}, t.name || '未命名隊伍'),
+        h('span', { class: 'dim' }, cards.length ? cards.map(c => c.id).join('・') : '還未輸入隊員'),
+        h('span', { class: 'dim' }, [cards.length > 0 && (missing ? `${missing} 隻未標記為「我有」` : '全部都有'), t.trial && '有試砌'].filter(Boolean).join('　'))));
+    })),
+    backup());
+}
+
+function backup() {
+  const box = h('textarea', { id: 'backup', 'aria-label': '備份內容' });
+  const msg = h('p', { class: 'dim', role: 'status' });
+  return h('section', { class: 'panel' }, h('details', {}, h('summary', {}, '備份和還原'),
+    h('p', { class: 'dim' }, '隊伍和「我有」只存在這部手機。換手機或清除瀏覽器資料前，先複製下面的文字保存。'), box,
+    h('div', { class: 'row' },
+      button('產生備份', async () => {
+        box.value = JSON.stringify({ teams, owned: [...owned] });
+        box.select();
+        try { await navigator.clipboard.writeText(box.value); msg.textContent = '已複製到剪貼簿。'; } catch { msg.textContent = '請手動複製上面的文字。'; }
+      }),
+      button('由文字還原', () => {
+        try {
+          const d = JSON.parse(box.value);
+          const list = (Array.isArray(d.teams) ? d.teams : []).map(cleanTeam).filter(Boolean);
+          const ids = (Array.isArray(d.owned) ? d.owned : []).filter(id => db.byId.has(id));
+          const old = new Set(list.map(t => t.id));
+          teams = [...list, ...teams.filter(t => !old.has(t.id))]; save();
+          ids.forEach(id => owned.add(id)); saveOwned();
+          paintList();
+          alert(`已還原 ${list.length} 隊和 ${ids.length} 隻「我有」。`);
+        } catch { msg.textContent = '文字格式不對，沒有改動任何資料。'; }
+      })), msg));
+}
+
+// ---- 一個隊伍 ----
+const slotsNow = () => (mode === 'trial' ? team.trial : team.slots);
+
+function paintTeam() {
+  const link = h('p', {});
+  const paintLink = () => { const u = safeLink(team.link); link.replaceChildren(u ? h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, '打開連結') : ''); };
+  paintLink();
+  const field = (label, key, type, extra) => h('label', {}, label, h(type, { value: team[key], ...(type === 'input' ? { type: 'text' } : {}), oninput: e => { team[key] = e.target.value; save(); extra?.(); } }));
+  const summary = h('section', { class: 'panel', id: 'summary', 'aria-label': '全隊統計' });
+  const refresh = () => paintSummary(summary, refresh);
+  root.replaceChildren(
+    h('section', { class: 'panel' },
+      h('div', { class: 'row first' }, h('a', { href: '#team' }, '‹ 全部隊伍')),
+      field('隊伍名稱', 'name', 'input'),
+      h('details', { open: !!(team.link || team.note) }, h('summary', { class: 'dim' }, '影片連結和備註'), field('連結', 'link', 'input', paintLink), link, field('備註', 'note', 'textarea')),
+      team.trial ? segment('版本', [['orig', '原隊'], ['trial', '試砌']], mode, v => { mode = v; paintTeam(); }) : null,
+      h('div', { class: 'row' },
+        !team.trial && button('開始試砌', () => { team.trial = copySlots(team.slots); save(); mode = 'trial'; paintTeam(); }, 'primary'),
+        mode === 'trial' && button('放棄試砌', () => { if (confirm('放棄試砌？原隊不會改變。')) { team.trial = null; save(); mode = 'orig'; paintTeam(); } }),
+        button('刪除隊伍', () => { if (confirm(`刪除「${team.name || '未命名隊伍'}」？`)) { teams = teams.filter(t => t !== team); save(); location.hash = 'team'; } }))),
+    summary,
+    h('ul', { class: 'results' }, slotsNow().map((s, i) => slotView(s, i, refresh))));
+  refresh();
+}
+
+const find = (i, kind, hash) => { startPicking(team.id, i, kind); location.hash = hash; };
+
+function slotView(s, i, refresh) {
+  const orig = mode === 'trial' ? team.slots[i] : null;
+  const el = h('li', { class: 'panel slot' });
+  const part = (kind, label) => {
+    const info = h('div', {});
+    const input = h('input', { type: 'text', inputmode: 'numeric', maxlength: 5, value: s[kind] ?? '', placeholder: `${label}編號`, 'aria-label': `${POSITIONS[i]}的${label}編號`,
+      oninput: e => { set(parseInt(e.target.value.normalize('NFKC'), 10) || null); } });
+    const set = v => { s[kind] = v; if (kind === 'm') s.s = null; save(); paintBoth(); refresh(); };
+    const paint = () => {
+      const c = db.byId.get(s[kind]);
+      const changed = orig && orig[kind] !== s[kind];
+      const back = changed && button(orig[kind] ? `還原 No. ${orig[kind]}` : '還原為空', () => { if (kind === 'm') { s.m = orig.m; s.s = orig.s; save(); paintBoth(); refresh(); } else set(orig.w); input.value = s[kind] ?? ''; });
+      info.replaceChildren(...(c ? details(c, kind, back) : [
+        s[kind] ? h('p', { class: 'dim' }, `資料中沒有 No. ${s[kind]}`) : '',
+        h('div', { class: 'row' }, kind === 'w' && db.byId.has(s.m) && button('找武器', () => { setWearer(s.m); find(i, 'w', 'weapon'); }), back)]).flat().filter(Boolean));
+    };
+    return { paint, el: h('div', { class: 'slotpart' }, h('div', { class: 'idline' }, h('span', { class: 'dim' }, label), input), info) };
+  };
+  const details = (c, kind, back) => {
+    const equip = c.awakenings.includes(ASSIST_AWAKENING), reso = kind === 'w' ? resonance(s, db.byId, form) : null;
+    return [
+      h('div', {}, dots(c), h('strong', {}, c.name), !has(c) && h('span', { class: 'ver' }, '未有')),
+      kind === 'm' && equip && h('p', { class: 'dim' }, '這是武器，應該放在武器一欄。'),
+      kind === 'w' && !c.canAssist && h('p', { class: 'dim' }, '這隻不能繼承。'),
+      kind === 'w' && c.canAssist && !equip && h('p', { class: 'dim' }, '不是裝備，只會帶技能，覺醒不會帶過去。'),
+      reso != null && h('p', { class: reso ? 'yes' : 'no-match' }, reso ? '✓ 觸發共鳴' : '✗ 沒有觸發共鳴（主屬性和類型要相同）'),
+      awkIcons([...c.awakenings.filter(id => id !== ASSIST_AWAKENING), ...(kind === 'm' ? c.syncs : [])]),
+      kind === 'm' && c.supers.length > 0 && h('div', { class: 'superpick', role: 'group', 'aria-label': '超覺醒' }, h('span', { class: 'dim' }, '超覺醒'),
+        c.supers.map(id => h('button', { type: 'button', 'aria-label': awakeningName(id), 'aria-pressed': s.s === id, onclick: () => { s.s = s.s === id ? null : id; save(); paintBoth(); refresh(); } }, icon(id)))),
+      h('div', { class: 'row' }, ownButton(c, () => paintBoth()),
+        button('找替代', () => { if (kind === 'w') setWearer(s.m); find(i, kind, `${c.id}/${kind === 'w' ? 'assist' : 'member'}`); }), back),
+    ];
+  };
+  const m = part('m', '隊員'), w = part('w', '武器');
+  const paintBoth = () => { m.paint(); w.paint(); };
+  paintBoth();
+  el.append(h('h2', {}, POSITIONS[i]), m.el, w.el);
+  return el;
+}
+
+function paintSummary(box, refresh) {
+  const slots = slotsNow();
+  const members = slots.map(s => db.byId.get(s.m)).filter(Boolean);
+  if (!members.length) { box.replaceChildren(h('p', { class: 'dim' }, '在下面輸入編號，就會顯示全隊的技能加速、隊伍 HP 和耐性。')); return; }
+  const shifts = members.some(c => c.transformsTo.length || c.transformsFrom.length);
+  const f = shifts ? form : 'as';
+  const now = summarize(slots, db.byId, f);
+  const diff = mode === 'trial' ? compareTeams(summarize(team.slots, db.byId, f), now) : null;
+  const same = diff && !diff.changes.length && !diff.lost.length && !diff.gained.length;
+  const more = [...now.n].sort((a, b) => b[1] - a[1]);
+  const open = box.querySelector('details')?.open || false;
+  box.replaceChildren(...[
+    h('h1', {}, '全隊統計'),
+    shifts && select('有隊員會變身，計算', [['as', '輸入的型態'], ['before', '變身前（開場）'], ['after', '變身後']], form, v => { form = v; refresh(); }),
+    diff && h('div', { class: 'teamdiff' }, h('h2', {}, '跟原隊比較'),
+      same ? h('p', { class: 'dim' }, '沒有分別。') : [
+        h('ul', {}, diff.changes.map(x => h('li', { class: x.better ? 'up' : 'down' }, icon(x.icon), h('span', {}, x.name), h('strong', {}, `${x.better ? '▲' : '▼'} ${x.from} → ${x.to}`)))),
+        diff.lost.length > 0 && h('p', { class: 'down' }, `少了技能：${diff.lost.join('、')}`),
+        diff.gained.length > 0 && h('p', { class: 'up' }, `多了技能：${diff.gained.join('、')}`)]),
+    Object.entries(now.stats).map(([g, list]) => [h('h2', {}, g), h('ul', { class: 'stats' }, list.map(x =>
+      h('li', { class: x.full ? 'full' : x.value ? '' : 'zero' }, icon(x.icon), h('span', {}, x.name), h('strong', {}, `${x.full ? '✓ ' : ''}${x.text}`))))]),
+    h('details', { open }, h('summary', { class: 'dim' }, '全部覺醒數量'), h('ul', { class: 'adiff' }, more.map(([id, v]) => h('li', { title: awakeningName(id) }, icon(id), `×${v}`)))),
+    h('p', { class: 'dim' }, '已計算隊員、所選超覺醒、同步覺醒和武器；未計算潛在覺醒、覺醒徽章和隊長技能。「2/6」代表 6 人中有 2 人受保護。'),
+  ].flat(3).filter(Boolean));
+}

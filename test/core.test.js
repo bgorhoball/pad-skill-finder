@@ -10,6 +10,7 @@ import { EFFECTS } from '../core/skills.js';
 import { GUIDE } from '../core/guide.js';
 import { BASE_AWAKENINGS, WEAPON_GROUPS, resonates, hasResonance } from '../core/awakenings.js';
 import { hasIcon } from '../icon.js';
+import { emptySlots, copySlots, summarize, compareTeams, parseTeam, cleanTeam, slotAwakenings, formOf, resonance } from '../core/team.js';
 
 const labels = s => parseText(s).map(text);
 
@@ -188,4 +189,65 @@ test('同步覺醒算進隊員的覺醒，關掉選項就不算', () => {
   assert.equal(n(true), 1);
   assert.equal(n(false), 0);
   assert.ok(hasResonance(db.byId.get(1)));
+});
+
+const teamDb = () => hydrate(slim([
+  mon(1, { awakenings: [56, 28, 52], superAwakenings: [146, 138], attrs: [0, -1, -1], types: [5] }),
+  mon(2, { awakenings: [49, 46, 68], attrs: [0, -1, -1], types: [5, 4] }),
+  mon(3, { awakenings: [46], attrs: [1, -1, -1], types: [5] }),
+  mon(4, { awakenings: [21], henshinTo: 5 }), mon(5, { awakenings: [54], henshinFrom: 4, henshinTo: 4 }),
+], skills));
+const stat = (t, name) => Object.values(t.stats).flat().find(x => x.name === name);
+
+test('隊伍：統計隊員、超覺醒和武器；非裝備不會帶覺醒', () => {
+  const { byId } = teamDb(), slots = emptySlots();
+  slots[0] = { m: 1, w: 2, s: 146 }; slots[1] = { m: 1, w: 3, s: null };
+  const t = summarize(slots, byId);
+  assert.equal(stat(t, '技能加速').text, '4');
+  assert.equal(stat(t, '隊伍 HP 強化').text, '×1');
+  assert.equal(stat(t, '技能封印耐性').text, '80%');
+  assert.deepEqual([stat(t, '暗闇耐性').text, stat(t, '暗闇耐性').full], ['100%', true]);
+  assert.deepEqual([stat(t, '封鎖耐性').text, stat(t, '封鎖耐性').full], ['2/2', true]);
+});
+
+test('隊伍：共鳴要選了那個超覺醒，並配上相同屬性和類型的武器', () => {
+  const { byId } = teamDb();
+  assert.equal(resonance({ m: 1, w: 2, s: null }, byId), null);
+  assert.equal(resonance({ m: 1, w: 2, s: 138 }, byId), true);
+  assert.equal(resonance({ m: 1, w: 3, s: 138 }, byId), false);
+});
+
+test('隊伍：變身前後分開計算，來回變身也不會卡住', () => {
+  const { byId } = teamDb();
+  assert.deepEqual(slotAwakenings({ m: 4 }, byId), [21]);
+  assert.deepEqual(slotAwakenings({ m: 4 }, byId, 'after'), [54]);
+  assert.equal(formOf(byId.get(5), byId, 'before').id, 4);
+});
+
+test('隊伍：比較原隊和試砌', () => {
+  const { byId } = teamDb(), a = emptySlots();
+  a[0] = { m: 1, w: 2, s: null };
+  const b = copySlots(a); b[0].w = null;
+  const d = compareTeams(summarize(a, byId), summarize(b, byId));
+  assert.deepEqual(d.changes.map(x => [x.name, x.from, x.to, x.better]), [['隊伍 HP 強化', '×1', '×0', false], ['暗闇耐性', '100%', '0%', false]]);
+  assert.equal(a[0].w, 2);
+});
+
+test('隊伍：貼上編號和讀入備份', () => {
+  const { byId } = teamDb();
+  const { slots, unknown } = parseTeam('No.1／2, 3 999', byId);
+  assert.deepEqual(slots.slice(0, 2), [{ m: 1, w: 2, s: null }, { m: 3, w: null, s: null }]);
+  assert.deepEqual(unknown, [999]);
+  assert.equal(cleanTeam({ name: 'x' }), null);
+  const t = cleanTeam({ id: '<x>', name: 5, slots: [{ m: '1', w: 2 }] });
+  assert.deepEqual([t.name, t.slots.length, t.slots[0]], ['', 6, { m: null, w: 2, s: null }]);
+  assert.match(t.id, /^[a-z0-9]+$/);
+});
+
+test('隊伍：換走能共鳴的武器，比較會寫出來', () => {
+  const { byId } = teamDb(), a = emptySlots();
+  a[0] = { m: 1, w: 2, s: 138 };
+  const b = copySlots(a); b[0].w = 3;
+  const x = compareTeams(summarize(a, byId), summarize(b, byId)).changes.find(c => c.name === '觸發共鳴');
+  assert.deepEqual([x.from, x.to, x.better], ['1/1 人', '0/1 人', false]);
 });

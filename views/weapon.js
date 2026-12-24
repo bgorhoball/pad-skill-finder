@@ -3,6 +3,7 @@ import { describe } from '../core/skills.js';
 import { searchCards } from '../core/search.js';
 import { countAwakenings, awakeningName, WEAPON_GROUPS, ASSIST_AWAKENING, resonates } from '../core/awakenings.js';
 import { icon } from '../icon.js';
+import { useButton } from '../picking.js';
 import { AWK_GROUPS, notOnWeapons, condition, pickSkills, pickAwakenings, awakeningRow, chips, wearerField, wearerOf, wearerFilter } from './parts.js';
 
 const EMPTY = () => ({ awakenings: [], active: [], main: null, type: null, maxCd: null, ownedOnly: false, sort: 'awk' });
@@ -79,5 +80,5 @@ function card(r) {
     awkIcons(c.awakenings.filter(id => id !== ASSIST_AWAKENING)),
     s && [h('p', {}, clean(s.text)), f.active.length > 0 && chips(s.effects, f.active, describe)],
     moreInfo(c),
-    h('div', { class: 'row' }, ownButton(c, () => f.ownedOnly && results()), button('找相似武器', () => go(c.id, 'assist'))));
+    h('div', { class: 'row' }, useButton(c), ownButton(c, () => f.ownedOnly && results()), button('找相似武器', () => go(c.id, 'assist'))));
 }

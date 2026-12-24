@@ -105,6 +105,7 @@ export function chips(all, conds, text) {
 
 // ---- 裝給誰：用來判斷輔助共鳴，兩個頁面共用同一個設定 ----
 const wearerState = { id: null, only: false, ...store.get('wearer', {}) };
+export function setWearer(id) { wearerState.id = id; wearerState.only = false; store.set('wearer', wearerState); }
 export const wearerOf = db => db.byId.get(wearerState.id) || null;
 /** 只看能觸發共鳴的武器時，傳給搜尋的寵物 */
 export const wearerFilter = db => (wearerState.only ? wearerOf(db) : null);

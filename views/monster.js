@@ -3,6 +3,7 @@ import { requirements, findSubstitutes, MUST, WANT, OFF } from '../core/match.js
 import { conditionsFrom } from '../core/search.js';
 import { EFFECTS } from '../core/skills.js';
 import { icon } from '../icon.js';
+import { useButton } from '../picking.js';
 import { setConditions } from './skill.js';
 import { wearerField, wearerOf, wearerFilter } from './parts.js';
 import { resonates } from '../core/awakenings.js';
@@ -36,7 +37,7 @@ export function renderMonster(main, data, c, role) {
       skillView(c),
       c.leader && h('details', {}, h('summary', { class: 'dim' }, '隊長技能'), h('p', {}, clean(c.leader.text))),
       awkView(c),
-      h('div', { class: 'row' },
+      h('div', { class: 'row' }, useButton(c),
         conds.length > 0 && button('用這些技能搜尋', () => { setConditions(conds, role); location.hash = ''; }, 'primary'),
         other(c.transformsTo, '改為比對變身後'), other(c.transformsFrom, '改為比對變身前')),
       h('h2', {}, '你缺的是'),
@@ -70,7 +71,7 @@ function resultCard(r) {
       r.cdDiff !== 0 && h('li', { class: r.cdDiff > 0 ? 'part' : 'ok' }, h('span', {}, `CD ${r.cdDiff > 0 ? '多' : '少'} ${Math.abs(r.cdDiff)} 回合`)),
       r.superPick && h('li', { class: 'ok' }, h('span', {}, `超覺醒選「${r.superPick.name}」`))),
     awkView(c), moreInfo(c),
-    h('div', { class: 'row' }, ownButton(c, () => opts.ownedOnly && results()), button('找這隻的替代', () => go(c.id, opts.role))));
+    h('div', { class: 'row' }, useButton(c), ownButton(c, () => opts.ownedOnly && results()), button('找這隻的替代', () => go(c.id, opts.role))));
 }
 
 function results() {

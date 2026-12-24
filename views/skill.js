@@ -4,6 +4,7 @@ import { describeLeader } from '../core/leader.js';
 import { searchCards } from '../core/search.js';
 import { isEquipment } from '../core/match.js';
 import { condition, pickSkills, pickAwakenings, awakeningRow, chips, notOnWeapons } from './parts.js';
+import { useButton } from '../picking.js';
 import { setWeapon } from './weapon.js';
 import { awakeningName, RESONANCE } from '../core/awakenings.js';
 
@@ -90,5 +91,5 @@ function card(r) {
       chips(s.effects, f.active, e => describe(e) + (e.loop ? '・Loop' : ''))],
     f.leader.length > 0 && [h('p', {}, clean(c.leader.text)), chips(c.leader.effects, f.leader, describeLeader)],
     awkView(c), moreInfo(c),
-    h('div', { class: 'row' }, ownButton(c, () => f.ownedOnly && results()), button('找這隻的替代', () => go(c.id, f.role === 'assist' || isEquipment(c) ? 'assist' : 'member'))));
+    h('div', { class: 'row' }, useButton(c), ownButton(c, () => f.ownedOnly && results()), button('找這隻的替代', () => go(c.id, f.role === 'assist' || isEquipment(c) ? 'assist' : 'member'))));
 }

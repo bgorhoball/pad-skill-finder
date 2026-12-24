@@ -6,6 +6,8 @@ import { renderSkill } from './views/skill.js';
 import { renderWeapon } from './views/weapon.js';
 import { renderMonster } from './views/monster.js';
 import { renderBox } from './views/box.js';
+import { renderTeams } from './views/team.js';
+import { paintPicking } from './picking.js';
 import { renderGuide } from './views/guide.js';
 
 const $ = id => document.getElementById(id);
@@ -18,7 +20,9 @@ const panel = (...kids) => main.replaceChildren(h('section', { class: 'panel' },
 
 function route(typing = false) {
   if (!db) return;
-  const [page, role] = decodeURIComponent(location.hash.slice(1)).split('/');
+  const [page, role, extra] = decodeURIComponent(location.hash.slice(1)).split('/');
+  paintPicking();
+  $('tab-team').toggleAttribute('aria-current', page === 'team');
   $('tab-skill').toggleAttribute('aria-current', !page);
   $('tab-weapon').toggleAttribute('aria-current', page === 'weapon');
   $('tab-box').toggleAttribute('aria-current', page === 'box');
@@ -26,6 +30,7 @@ function route(typing = false) {
   if (!typing && !/^\d+$/.test(page)) q.value = '';
   if (!page) return renderSkill(main, db);
   if (page === 'weapon') return renderWeapon(main, db);
+  if (page === 'team') return renderTeams(main, db, role, extra);
   if (page === 'box') return renderBox(main, db);
   if (page === 'awakening') return renderGuide(main, db, +role || 0);
   if (!/^\d+$/.test(page)) { location.replace('#'); return; }
