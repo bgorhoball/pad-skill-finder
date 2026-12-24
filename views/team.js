@@ -35,7 +35,7 @@ function paintList() {
       h('p', {}, '記下別人的隊伍，再試換成你有的寵物，比較差別。'),
       h('div', { class: 'row' }, button('＋ 新增隊伍', () => add(emptySlots()), 'primary')),
       h('details', {}, h('summary', { class: 'dim' }, '一次貼上全部編號'),
-        h('label', { for: 'paste' }, '由隊長開始，武器寫在隊員後面，用空格或換行分隔'), paste,
+        h('label', { for: 'paste' }, '由左至右輸入。可以一隻隊員接一把武器，也可以先整排武器、再整排隊員。從圖片複製的文字也可以直接貼上，只會讀「No」後面的編號。'), paste,
         h('div', { class: 'row' }, button('建立', () => {
           const { slots, unknown } = parseTeam(paste.value, db.byId);
           if (!slots[0].m) { msg.textContent = '找不到可用的編號。'; return; }

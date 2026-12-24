@@ -86,17 +86,38 @@ export function compareTeams(a, b) {
   return { changes, lost: only(a.skills, b.skills), gained: only(b.skills, a.skills) };
 }
 
-/** 一次貼上：裝備類編號當作前一個隊員的武器，其餘依次放進下一個位置 */
+/**
+ * 一次貼上。接受四種次序：隊員後面接武器、武器後面接隊員、先整排武器再整排隊員，或相反。
+ * 有多個「No14394」這種寫法時只讀它們；LV99、+297 等數字一律略過。
+ */
 export function parseTeam(text, byId) {
-  const slots = emptySlots(), unknown = [];
-  let i = -1;
-  for (const id of (text.normalize('NFKC').match(/\d+/g) || []).map(Number)) {
-    const c = byId.get(id);
-    if (!c) { unknown.push(id); continue; }
-    if (c.awakenings.includes(ASSIST_AWAKENING) && i >= 0 && !slots[i].w) slots[i].w = id;
-    else if (i < POSITIONS.length - 1) slots[++i].m = id;
-    else unknown.push(id);
+  const t = text.normalize('NFKC'), unknown = [], ids = [];
+  const marked = [...t.matchAll(/n[o0][.:\s]*(\d{1,5})(?!\d)/gi)].map(m => m[1]);
+  for (const x of (marked.length > 1 ? marked : t.replace(/(lv\.?|\+)\s*\d+/gi, ' ').match(/\d+/g) || []).map(Number)) (byId.has(x) ? ids : unknown).push(x);
+  const equip = x => byId.get(x).awakenings.includes(ASSIST_AWAKENING);
+  const max = POSITIONS.length, half = [ids.slice(0, max), ids.slice(max)];
+  const weapons = ids.filter(equip), members = ids.filter(x => !equip(x));
+  // 剛好兩整排：一排全是隊員，另一排全部可以繼承（也容許不是裝備的武器）
+  const row = (w, m) => ids.length === max * 2 && w.some(equip) && w.every(x => byId.get(x).canAssist) && !m.some(equip);
+  let pairs;
+  if (row(half[0], half[1])) pairs = half[1].map((m, i) => [m, half[0][i]]);
+  else if (row(half[1], half[0])) pairs = half[0].map((m, i) => [m, half[1][i]]);
+  else if (members.length > 1 && weapons.length === members.length && (ids.slice(0, weapons.length).every(equip) || ids.slice(weapons.length).every(equip))) pairs = members.map((m, i) => [m, weapons[i]]);
+  else {
+    pairs = [];
+    const before = ids.length > 1 && equip(ids[0]); // 武器寫在隊員前面
+    let held = null;
+    for (const x of ids) {
+      const last = pairs[pairs.length - 1];
+      if (!equip(x)) { pairs.push([x, held]); held = null; }
+      else if (before) { if (held) unknown.push(held); held = x; }
+      else if (last && !last[1]) last[1] = x;
+      else unknown.push(x);
+    }
+    if (held) unknown.push(held);
   }
+  const slots = emptySlots();
+  pairs.forEach(([m, w], i) => { if (i < max) Object.assign(slots[i], { m, w }); else unknown.push(...[m, w].filter(Boolean)); });
   return { slots, unknown };
 }
 

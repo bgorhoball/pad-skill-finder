@@ -251,3 +251,13 @@ test('隊伍：換走能共鳴的武器，比較會寫出來', () => {
   const x = compareTeams(summarize(a, byId), summarize(b, byId)).changes.find(c => c.name === '觸發共鳴');
   assert.deepEqual([x.from, x.to, x.better], ['1/1 人', '0/1 人', false]);
 });
+
+test('隊伍：照圖片的排法貼上，結果一樣', () => {
+  const { byId } = teamDb();
+  const want = [{ m: 1, w: 2, s: null }, { m: 3, w: 2, s: null }];
+  for (const text of ['1 2 3 2', '2 1 2 3', '2 2 1 3', '1 3 2 2', '+297 LV99|No2 +297 LV99|No2 継承 +891 LV99|No1 LV99|NO.3'])
+    assert.deepEqual(parseTeam(text, byId).slots.slice(0, 2), want, text);
+  assert.deepEqual(parseTeam('+3 LV2 No.1 2', byId).slots[0], { m: 1, w: 2, s: null });
+  assert.deepEqual(parseTeam('1 3 2', byId).slots.slice(0, 2), [{ m: 1, w: null, s: null }, { m: 3, w: 2, s: null }]);
+  assert.deepEqual(parseTeam('1 1 1 1 1 1 3 2', byId).unknown, [3, 2]);
+});

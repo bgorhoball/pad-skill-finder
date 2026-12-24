@@ -132,3 +132,4 @@ nav { gap: 0; } nav a { padding: 10px 8px; } #theme { min-width: 44px; font-size
 .stats li, .teamdiff li { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: 8px; font-size: .875rem; font-variant-numeric: tabular-nums; }
 .stats .full strong, p.up, .teamdiff .up strong { color: var(--ok); } .stats .zero { color: var(--dim); } .stats .zero .awkicon { opacity: .45; }
 .teamdiff .down strong, p.down { color: var(--no); } .teamdiff { border: 1px solid var(--line); border-radius: 8px; padding: 0 12px 12px; margin-top: 12px; }
+#paste { min-height: 9em; margin-top: 8px; }

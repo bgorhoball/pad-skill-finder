@@ -1,5 +1,5 @@
 // 程式檔：先試網路，離線時用快取。寵物資料由 IndexedDB 保存，不經這裡。
-const CACHE = 'app-v7';
+const CACHE = 'app-v8';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'ui.js', 'icon.js', 'theme.js', 'views/skill.js', 'views/monster.js', 'views/box.js', 'views/weapon.js', 'views/team.js', 'picking.js', 'core/team.js', 'views/parts.js', 'views/guide.js', 'core/data.js', 'core/skills.js', 'core/match.js', 'core/search.js', 'core/leader.js', 'core/guide.js', 'core/awakenings.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('app-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
