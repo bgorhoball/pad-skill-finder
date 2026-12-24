@@ -3,6 +3,7 @@ import { isEquipment } from './core/match.js';
 import { h, button, store } from './ui.js';
 import { setGameIcons, gameIcons } from './icon.js';
 import { renderSkill } from './views/skill.js';
+import { renderWeapon } from './views/weapon.js';
 import { renderMonster } from './views/monster.js';
 import { renderBox } from './views/box.js';
 import { renderGuide } from './views/guide.js';
@@ -19,10 +20,12 @@ function route(typing = false) {
   if (!db) return;
   const [page, role] = decodeURIComponent(location.hash.slice(1)).split('/');
   $('tab-skill').toggleAttribute('aria-current', !page);
+  $('tab-weapon').toggleAttribute('aria-current', page === 'weapon');
   $('tab-box').toggleAttribute('aria-current', page === 'box');
   $('tab-awakening').toggleAttribute('aria-current', page === 'awakening');
   if (!typing && !/^\d+$/.test(page)) q.value = '';
   if (!page) return renderSkill(main, db);
+  if (page === 'weapon') return renderWeapon(main, db);
   if (page === 'box') return renderBox(main, db);
   if (page === 'awakening') return renderGuide(main, db, +role || 0);
   if (!/^\d+$/.test(page)) { location.replace('#'); return; }

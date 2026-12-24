@@ -63,3 +63,22 @@ export function countAwakenings(ids) {
   }
   return m;
 }
+
+/**
+ * 武器常用的覺醒，按 Game8 最強武器榜（2026-12-14，175 把）出現的比例排序：
+ * 技能加速 86%、隊伍 HP 73%、超連擊 32%、部位破壞 21%、操作時間 19%、連擊 10%；
+ * 耐性：暗闇 22%、雲 19%、封條 18%、技能延遲 11%、妨礙 11%、浮遊 10%、封印 7%、封鎖 6%、毒 5%。
+ */
+export const WEAPON_GROUPS = {
+  最常用: [21, 46, 61, 131, 19, 43],
+  耐性: [11, 54, 55, 136, 12, 106, 28, 10, 13, 148],
+  寶珠強化: [14, 15, 16, 17, 18, 29],
+};
+const TOP = new Set([21, 46]), MID = new Set([...WEAPON_GROUPS.最常用, ...WEAPON_GROUPS.耐性]);
+/** 找替代武器時，這個覺醒有多重要 */
+export const weaponWeight = base => (TOP.has(base) ? 2 : MID.has(base) ? 1.25 : 0.75);
+
+/** 輔助共鳴：主屬性相同，而且至少一個類型相同（覺醒追加的類型不算） */
+export const RESONANCE = 138;
+export const resonates = (wearer, weapon) => wearer.attrs[0] >= 0 && wearer.attrs[0] === weapon.attrs[0] && wearer.types.some(t => weapon.types.includes(t));
+export const hasResonance = c => [...c.awakenings, ...c.supers, ...[].concat(c.sync || [])].includes(RESONANCE);

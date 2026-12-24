@@ -8,7 +8,7 @@ import { searchCards, satisfy, conditionsFrom } from '../core/search.js';
 import { parseLeader, describeLeader } from '../core/leader.js';
 import { EFFECTS } from '../core/skills.js';
 import { GUIDE } from '../core/guide.js';
-import { BASE_AWAKENINGS } from '../core/awakenings.js';
+import { BASE_AWAKENINGS, WEAPON_GROUPS, resonates, hasResonance } from '../core/awakenings.js';
 import { hasIcon } from '../icon.js';
 
 const labels = s => parseText(s).map(text);
@@ -155,4 +155,29 @@ test('每個基本覺醒都有一項說明和圖示，而且不重複', () => {
 test('名稱篩選可以和技能一起用', () => {
   const db = hydrate(slim([mon(1, { name: '上杉謙信' }), mon(2, { name: 'ラム' })], skills));
   assert.deepEqual(searchCards(db.cards, { name: '上杉', active: [{ key: 'shield' }] }).map(r => r.card.id), [1]);
+});
+
+test('找武器：要有輔助覺醒，超覺醒不計，並按所選覺醒的合計排序', () => {
+  const db = hydrate(slim([
+    mon(1, { awakenings: [49, 21, 46] }), mon(2, { awakenings: [49, 56, 21, 46] }),
+    mon(3, { awakenings: [21, 21, 21, 46] }), mon(4, { awakenings: [49, 46], superAwakenings: [21] }),
+  ], skills));
+  const f = { role: 'assist', withSuper: true, sort: 'awk', awakenings: [{ base: 21, count: 1 }, { base: 46, count: 1 }] };
+  assert.deepEqual(searchCards(db.cards, f).map(r => r.card.id), [2, 1]);
+});
+
+test('輔助共鳴：主屬性相同而且有一個類型相同', () => {
+  const c = (attr, types, awakenings = []) => ({ attrs: [attr, -1, -1], types, awakenings, supers: [], sync: null });
+  assert.ok(resonates(c(4, [6, 7]), c(4, [8, 6])));
+  assert.ok(!resonates(c(4, [6, 7]), c(3, [6])));
+  assert.ok(!resonates(c(4, [6, 7]), c(4, [5])));
+  assert.ok(hasResonance({ ...c(4, [6]), sync: [138] }) && !hasResonance(c(4, [6])));
+  assert.ok(!Object.values(WEAPON_GROUPS).flat().includes(138));
+});
+
+test('替代武器：技能加速和隊伍 HP 比其他覺醒重要', () => {
+  const db = hydrate(slim([mon(1, { awakenings: [49, 46, 91] }), mon(2, { awakenings: [49, 46] }), mon(3, { awakenings: [49, 91] })], skills));
+  const t = db.byId.get(1), reqs = requirements(t, 'assist').filter(r => r.kind === 'awakening');
+  assert.equal(reqs[0].base, 46);
+  assert.deepEqual(findSubstitutes(t, db.cards, reqs, { role: 'assist', focus: 'awakening' }).map(r => r.card.id), [2, 3]);
 });

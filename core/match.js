@@ -1,4 +1,4 @@
-import { countAwakenings, awakeningName, awakening, ASSIST_AWAKENING, IGNORED } from './awakenings.js';
+import { countAwakenings, awakeningName, awakening, ASSIST_AWAKENING, IGNORED, weaponWeight, resonates } from './awakenings.js';
 import { EFFECTS, describe } from './skills.js';
 
 export const MUST = 'must', WANT = 'want', OFF = 'off';
@@ -17,10 +17,10 @@ export function requirements(card, role) {
   }));
   if (role === 'member' || card.awakenings.includes(ASSIST_AWAKENING)) {
     for (const [base, need] of countAwakenings(card.awakenings)) {
-      reqs.push({ id: `a${base}`, kind: 'awakening', base, need, label: `${awakeningName(base)} ×${need}`, weight: Math.min(4, 1 + need * 0.75), state: WANT });
+      reqs.push({ id: `a${base}`, kind: 'awakening', base, need, label: `${awakeningName(base)} ×${need}`, weight: Math.min(4, 1 + need * 0.75) * (role === 'assist' ? weaponWeight(base) : 1), state: WANT });
     }
   }
-  return reqs;
+  return role === 'assist' ? reqs.sort((a, b) => b.weight - a.weight) : reqs;
 }
 
 const TARGET_ALL = new Set(['全隊', '全部']);
@@ -79,18 +79,18 @@ export function compare(reqs, target, cand, { role = 'member', focus = 'both' } 
   const sum = { skill: [0, 0], awakening: [0, 0] };
   const rows = [];
   for (const r of active) {
-    let c, have;
+    let c, have, got;
     if (r.kind === 'skill') {
       const b = bestEffect(r.effect, effects);
       c = b.c; have = b.h ? describe(b.h) : null;
     } else {
-      const n = awk.get(r.base) || 0;
+      const n = got = awk.get(r.base) || 0;
       c = Math.min(1, n / r.need); have = n ? `×${n}${superPick?.base === r.base ? '（含超覺醒）' : ''}` : null;
     }
     if (r.state === MUST && c < 0.999) return null;
     sum[r.kind][0] += r.weight * c;
     sum[r.kind][1] += r.weight;
-    rows.push({ kind: r.kind, label: r.label, c, have });
+    rows.push({ kind: r.kind, label: r.label, c, have, base: r.base, need: r.need, got });
   }
   const share = { skill: focus === 'awakening' ? 0.2 : focus === 'skill' ? 0.8 : 0.5 };
   share.awakening = 1 - share.skill;
@@ -107,7 +107,7 @@ export const isEquipment = c => c.awakenings.includes(ASSIST_AWAKENING);
 
 /** 主要入口：回傳依分數排序的替代寵物 */
 export function findSubstitutes(target, cards, reqs, opts = {}) {
-  const { role = 'member', owned = null, attr = null, limit = 50 } = opts;
+  const { role = 'member', owned = null, attr = null, wearer = null, limit = 50 } = opts;
   const family = new Set([target.id, ...target.transformsTo, ...target.transformsFrom]);
   const out = [];
   for (const c of cards) {
@@ -115,6 +115,7 @@ export function findSubstitutes(target, cards, reqs, opts = {}) {
     if (role === 'assist' && !c.canAssist) continue;
     if (role === 'member' && isEquipment(c)) continue;
     if (attr != null && c.attrs[0] !== attr) continue;
+    if (wearer && !resonates(wearer, c)) continue;
     // 變身後的寵物要靠變身前那隻才拿得到
     if (owned && !owned.has(c.id) && !c.transformsFrom.some(id => owned.has(id))) continue;
     if (role === 'assist' && c.transformsFrom.length) continue;

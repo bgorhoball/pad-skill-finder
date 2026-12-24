@@ -9,7 +9,7 @@
     document.documentElement.style.colorScheme = t === 'auto' ? 'light dark' : t;
     document.querySelector('meta[name=theme-color]').content = t === 'dark' || (t === 'auto' && night.matches) ? '#0f171f' : '#eef2f4';
     const b = document.getElementById('theme');
-    if (b) { b.textContent = `◐ ${NAME[t]}`; b.setAttribute('aria-label', `畫面顏色：${NAME[t]}，按一下切換`); }
+    if (b) { b.textContent = { auto: '◐', light: '☀\uFE0E', dark: '☾' }[t]; b.title = NAME[t]; b.setAttribute('aria-label', `畫面顏色：${NAME[t]}，按一下切換`); }
   };
   apply();
   night.addEventListener('change', apply);

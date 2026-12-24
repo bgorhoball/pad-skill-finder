@@ -1,4 +1,4 @@
-import { countAwakenings, awakening, ASSIST_AWAKENING } from './awakenings.js';
+import { countAwakenings, awakening, ASSIST_AWAKENING, resonates } from './awakenings.js';
 
 /** 主動技能選單的分類（次序即顯示次序） */
 export const GROUPS = {
@@ -60,7 +60,7 @@ function hasAwakenings(card, list, withSuper) {
 }
 
 /**
- * f: { name, active:[條件], leader:[條件], awakenings:[{base,count}], withSuper, role, main, sub, type, maxCd, noTransform, owned:Set|null, sort }
+ * f: { name, active:[條件], leader:[條件], awakenings:[{base,count}], withSuper, role, main, sub, type, maxCd, noTransform, owned:Set|null, wearer:寵物|null（只留能觸發共鳴的武器）, sort }
  */
 export function searchCards(cards, f) {
   const out = [];
@@ -69,13 +69,16 @@ export function searchCards(cards, f) {
   for (const c of cards) {
     if (name && !norm(c.name).includes(name)) continue;
     if (f.role === 'assist' && (!c.canAssist || c.transformsFrom.length)) continue;
+    // 武器只有「輔助覺醒」才會把覺醒帶過去，而且超覺醒不會跟過去
+    if (f.role === 'assist' && f.awakenings?.length && !c.awakenings.includes(ASSIST_AWAKENING)) continue;
+    if (f.wearer && !resonates(f.wearer, c)) continue;
     if (f.role === 'member' && c.awakenings.includes(ASSIST_AWAKENING)) continue;
     if (f.main != null && c.attrs[0] !== f.main) continue;
     if (f.sub != null && c.attrs[1] !== f.sub) continue;
     if (f.type != null && !c.types.includes(f.type)) continue;
     if (f.noTransform && c.transformsFrom.length) continue;
     if (f.owned && !f.owned.has(c.id) && !c.transformsFrom.some(id => f.owned.has(id))) continue;
-    if (f.awakenings?.length && !hasAwakenings(c, f.awakenings, f.withSuper)) continue;
+    if (f.awakenings?.length && !hasAwakenings(c, f.awakenings, f.withSuper && f.role !== 'assist')) continue;
 
     let leaderHits = null, stage = null, hits = null;
     if (f.leader?.length && !(leaderHits = c.leader && matchAll(f.leader, c.leader.effects))) continue;
@@ -93,7 +96,10 @@ export function searchCards(cards, f) {
   const top = (r, k) => { const key = f.active?.[0]?.key; return Math.max(0, ...[...r.hits].filter(e => e.key === key).map(e => e[k] || 0)); };
   const topLeader = r => { const key = f.leader?.[0]?.key; return Math.max(0, ...[...r.leaderHits].filter(e => e.key === key).map(e => e.value || 0)); };
   const newest = (a, b) => b.card.id - a.card.id;
+  const total = new Map();
+  if (f.sort === 'awk') for (const r of out) { const n = countAwakenings(r.card.awakenings); total.set(r, (f.awakenings || []).reduce((t, a) => t + (n.get(a.base) || 0), 0)); }
   const by = {
+    awk: (a, b) => total.get(b) - total.get(a) || newest(a, b),
     cd: (a, b) => (a.stage?.cd ?? 999) - (b.stage?.cd ?? 999) || newest(a, b),
     value: (a, b) => (f.active?.length ? top(b, 'value') - top(a, 'value') : topLeader(b) - topLeader(a)) || newest(a, b),
     turns: (a, b) => top(b, 'turns') - top(a, 'turns') || newest(a, b),

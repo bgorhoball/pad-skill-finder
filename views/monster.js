@@ -4,9 +4,13 @@ import { conditionsFrom } from '../core/search.js';
 import { EFFECTS } from '../core/skills.js';
 import { icon } from '../icon.js';
 import { setConditions } from './skill.js';
+import { wearerField, wearerOf, wearerFilter } from './parts.js';
+import { resonates } from '../core/awakenings.js';
 
 let db, target, reqs, limit;
-const opts = { role: 'member', focus: 'both', attr: null, ownedOnly: false };
+// 武器的價值主要在帶過去的覺醒，所以預設以覺醒為主
+const focus = { member: 'both', assist: 'awakening' };
+const opts = { role: 'member', attr: null, ownedOnly: false };
 
 const STATE = { [WANT]: '想要', [MUST]: '必須', [OFF]: '不要' };
 const NEXT = { [WANT]: MUST, [MUST]: OFF, [OFF]: WANT };
@@ -39,9 +43,10 @@ export function renderMonster(main, data, c, role) {
       segment('用途', [['member', '隊員'], ['assist', '武器（繼承）']], role, r => go(c.id, r)),
       role === 'assist' && !c.canAssist && h('p', { class: 'dim' }, '這隻本身不能繼承給別人；以下只按技能尋找可繼承的寵物。'),
       reqs.length > 0 && h('p', { class: 'dim' }, '點一下切換：想要 → 必須 → 不要。「必須」要數值和回合都達到。'),
-      reqGroup('技能', 'skill'), reqGroup('覺醒（大覺醒已折算）', 'awakening'),
+      role === 'assist' ? [reqGroup('覺醒（重要的排前面）', 'awakening'), reqGroup('技能', 'skill'), wearerField(db, () => { limit = 20; results(); })]
+        : [reqGroup('技能', 'skill'), reqGroup('覺醒（大覺醒已折算）', 'awakening')],
       h('div', { class: 'filters' },
-        select('著重', [['both', '技能和覺醒'], ['skill', '技能為主'], ['awakening', '覺醒為主']], opts.focus, v => { opts.focus = v; results(); }),
+        select('著重', [['both', '技能和覺醒'], ['skill', '技能為主'], ['awakening', '覺醒為主']], focus[role], v => { focus[role] = v; results(); }),
         select('主屬性', [[null, '不限'], ...ATTR.map((t, i) => [i, t])], opts.attr, v => { opts.attr = v; results(); }),
         check('只看我有的', opts.ownedOnly, v => { opts.ownedOnly = v; results(); }))),
     h('section', { id: 'results', 'aria-label': '替代寵物' }));
@@ -51,11 +56,17 @@ export function renderMonster(main, data, c, role) {
 function resultCard(r) {
   const c = r.card;
   const cls = x => (x.c >= 0.999 ? 'ok' : x.c > 0 ? 'part' : 'none');
+  const assist = opts.role === 'assist', wearer = assist && wearerOf(db);
+  // 武器：覺醒改用圖示加「有／要」的數量，一眼看到差多少
+  const awk = assist ? r.rows.filter(x => x.kind === 'awakening') : [];
+  const rows = r.rows.filter(x => !awk.includes(x));
   return h('li', { class: 'panel' },
     h('div', { class: 'top' }, h('div', {}, heading(c), h('div', {}, c.name), transformNote(c)),
       h('div', { class: 'score' }, `${Math.round(r.score * 100)}`, h('small', {}, '%'))),
+    (awk.length > 0 || wearer) && h('ul', { class: 'adiff' }, awk.map(x => h('li', { class: cls(x), title: x.label }, icon(x.base), `${x.got}/${x.need}`)),
+      wearer && resonates(wearer, c) && h('li', { class: 'reso' }, '✓ 可觸發共鳴')),
     h('ul', { class: 'diff' },
-      r.rows.map(x => h('li', { class: cls(x) }, h('span', {}, x.label, x.c < 0.999 && x.have ? ` → ${x.have}` : '', x.c >= 0.999 && x.kind === 'skill' && x.have !== x.label ? `（${x.have}）` : ''))),
+      rows.map(x => h('li', { class: cls(x) }, h('span', {}, x.label, x.c < 0.999 && x.have ? ` → ${x.have}` : '', x.c >= 0.999 && x.kind === 'skill' && x.have !== x.label ? `（${x.have}）` : ''))),
       r.cdDiff !== 0 && h('li', { class: r.cdDiff > 0 ? 'part' : 'ok' }, h('span', {}, `CD ${r.cdDiff > 0 ? '多' : '少'} ${Math.abs(r.cdDiff)} 回合`)),
       r.superPick && h('li', { class: 'ok' }, h('span', {}, `超覺醒選「${r.superPick.name}」`))),
     awkView(c), moreInfo(c),
@@ -67,7 +78,7 @@ function results() {
   if (!box) return;
   const say = t => box.replaceChildren(h('p', { class: 'dim' }, t));
   if (!reqs.some(r => r.state !== OFF)) return say(reqs.length ? '請至少保留一項條件。' : '這隻沒有可比較的技能或覺醒。');
-  const list = findSubstitutes(target, db.cards, reqs, { ...opts, owned: opts.ownedOnly ? owned : null, limit: limit + 1 });
+  const list = findSubstitutes(target, db.cards, reqs, { ...opts, focus: focus[opts.role], wearer: opts.role === 'assist' ? wearerFilter(db) : null, owned: opts.ownedOnly ? owned : null, limit: limit + 1 });
   if (!list.length) return say(opts.ownedOnly ? '你標記為「我有」的寵物中沒有符合的。可以減少「必須」的條件，或先標記更多寵物。' : '沒有符合的寵物。可以減少「必須」的條件。');
   box.replaceChildren(h('ul', { class: 'results' }, list.slice(0, limit).map(resultCard)),
     list.length > limit ? h('div', { class: 'row' }, button('顯示更多', () => { limit += 20; results(); })) : '');
