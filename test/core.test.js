@@ -167,11 +167,11 @@ test('找武器：要有輔助覺醒，超覺醒不計，並按所選覺醒的�
 });
 
 test('輔助共鳴：主屬性相同而且有一個類型相同', () => {
-  const c = (attr, types, awakenings = []) => ({ attrs: [attr, -1, -1], types, awakenings, supers: [], sync: null });
+  const c = (attr, types, awakenings = []) => ({ attrs: [attr, -1, -1], types, awakenings, supers: [], syncs: [] });
   assert.ok(resonates(c(4, [6, 7]), c(4, [8, 6])));
   assert.ok(!resonates(c(4, [6, 7]), c(3, [6])));
   assert.ok(!resonates(c(4, [6, 7]), c(4, [5])));
-  assert.ok(hasResonance({ ...c(4, [6]), sync: [138] }) && !hasResonance(c(4, [6])));
+  assert.ok(hasResonance({ ...c(4, [6]), syncs: [138] }) && !hasResonance(c(4, [6])));
   assert.ok(!Object.values(WEAPON_GROUPS).flat().includes(138));
 });
 
@@ -180,4 +180,12 @@ test('替代武器：技能加速和隊伍 HP 比其他覺醒重要', () => {
   const t = db.byId.get(1), reqs = requirements(t, 'assist').filter(r => r.kind === 'awakening');
   assert.equal(reqs[0].base, 46);
   assert.deepEqual(findSubstitutes(t, db.cards, reqs, { role: 'assist', focus: 'awakening' }).map(r => r.card.id), [2, 3]);
+});
+
+test('同步覺醒算進隊員的覺醒，關掉選項就不算', () => {
+  const db = hydrate(slim([mon(1, { awakenings: [46], syncAwakening: 138 })], skills));
+  const n = withSuper => searchCards(db.cards, { withSuper, awakenings: [{ base: 138, count: 1 }, { base: 46, count: 1 }] }).length;
+  assert.equal(n(true), 1);
+  assert.equal(n(false), 0);
+  assert.ok(hasResonance(db.byId.get(1)));
 });

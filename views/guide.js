@@ -6,10 +6,10 @@ import { setAwakening } from './skill.js';
 
 let recentOnly = false;
 
-/** 每個基本覺醒有多少隻寵物擁有，包括大覺醒和超覺醒 */
+/** 每個基本覺醒有多少隻寵物擁有，包括大覺醒、超覺醒和同步覺醒 */
 function counts(cards) {
   const n = new Map();
-  for (const c of cards) for (const b of new Set([...c.awakenings, ...c.supers].map(id => awakening(id).base))) n.set(b, (n.get(b) || 0) + 1);
+  for (const c of cards) for (const b of new Set([...c.awakenings, ...c.supers, ...c.syncs].map(id => awakening(id).base))) n.set(b, (n.get(b) || 0) + 1);
   return n;
 }
 

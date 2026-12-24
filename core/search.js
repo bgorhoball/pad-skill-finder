@@ -50,7 +50,8 @@ const matchAll = (conds, effects) => {
 };
 
 function hasAwakenings(card, list, withSuper) {
-  const n = countAwakenings(card.awakenings);
+  // 同步覺醒是解放後額外多一個，不用選
+  const n = countAwakenings(withSuper ? [...card.awakenings, ...card.syncs] : card.awakenings);
   const short = list.filter(a => (n.get(a.base) || 0) < a.count);
   if (!short.length) return true;
   // 超覺醒只能選一個，所以最多補一項
@@ -97,7 +98,7 @@ export function searchCards(cards, f) {
   const topLeader = r => { const key = f.leader?.[0]?.key; return Math.max(0, ...[...r.leaderHits].filter(e => e.key === key).map(e => e.value || 0)); };
   const newest = (a, b) => b.card.id - a.card.id;
   const total = new Map();
-  if (f.sort === 'awk') for (const r of out) { const n = countAwakenings(r.card.awakenings); total.set(r, (f.awakenings || []).reduce((t, a) => t + (n.get(a.base) || 0), 0)); }
+  if (f.sort === 'awk') for (const r of out) { const n = countAwakenings(f.withSuper ? [...r.card.awakenings, ...r.card.syncs] : r.card.awakenings); total.set(r, (f.awakenings || []).reduce((t, a) => t + (n.get(a.base) || 0), 0)); }
   const by = {
     awk: (a, b) => total.get(b) - total.get(a) || newest(a, b),
     cd: (a, b) => (a.stage?.cd ?? 999) - (b.stage?.cd ?? 999) || newest(a, b),

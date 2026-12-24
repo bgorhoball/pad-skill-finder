@@ -4,7 +4,7 @@ import { EFFECTS, MODE } from '../core/skills.js';
 import { LEADER } from '../core/leader.js';
 import { icon } from '../icon.js';
 import { GROUPS, satisfy } from '../core/search.js';
-import { BASE_AWAKENINGS, awakeningName, hasResonance } from '../core/awakenings.js';
+import { BASE_AWAKENINGS, ASSIST_AWAKENING, awakening, awakeningName, hasResonance } from '../core/awakenings.js';
 import { GUIDE } from '../core/guide.js';
 
 const VALUE = new Set(Object.keys(EFFECTS).filter(k => EFFECTS[k].unit));
@@ -63,6 +63,12 @@ export function picker(title, groups, isOn, toggle, changed, withIcon = false) {
   document.body.append(dlg);
   dlg.showModal();
 }
+/** 沒有任何武器擁有的覺醒，例如輔助共鳴 */
+export function notOnWeapons(cards, list) {
+  const found = new Set(cards.filter(c => c.awakenings.includes(ASSIST_AWAKENING)).flatMap(c => c.awakenings.map(id => awakening(id).base)));
+  return list.filter(a => !found.has(a.base));
+}
+
 export function pickSkills(list, kind, changed) {
   let groups;
   if (kind === 'active') groups = Object.fromEntries(Object.entries(GROUPS).map(([g, ks]) => [g, ks.map(k => [k, EFFECTS[k].name])]));

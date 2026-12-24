@@ -81,4 +81,4 @@ export const weaponWeight = base => (TOP.has(base) ? 2 : MID.has(base) ? 1.25 : 
 /** 輔助共鳴：主屬性相同，而且至少一個類型相同（覺醒追加的類型不算） */
 export const RESONANCE = 138;
 export const resonates = (wearer, weapon) => wearer.attrs[0] >= 0 && wearer.attrs[0] === weapon.attrs[0] && wearer.types.some(t => weapon.types.includes(t));
-export const hasResonance = c => [...c.awakenings, ...c.supers, ...[].concat(c.sync || [])].includes(RESONANCE);
+export const hasResonance = c => [...c.awakenings, ...c.supers, ...c.syncs].includes(RESONANCE);

@@ -43,7 +43,7 @@ export function hydrate({ cards, skills }) {
     if (!leaders.has(id)) leaders.set(id, parseLeader(sk.get(id)));
     return leaders.get(id);
   };
-  const list = cards.map(c => ({ ...c, skill: c.skillId ? get(c.skillId) : null, leader: c.leaderId ? leader(c.leaderId) : null }));
+  const list = cards.map(c => ({ ...c, syncs: [].concat(c.sync || []), skill: c.skillId ? get(c.skillId) : null, leader: c.leaderId ? leader(c.leaderId) : null }));
   return { cards: list, byId: new Map(list.map(c => [c.id, c])), maxId: list.reduce((m, c) => Math.max(m, c.id), 0) };
 }
 

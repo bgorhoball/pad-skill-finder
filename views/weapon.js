@@ -3,17 +3,22 @@ import { describe } from '../core/skills.js';
 import { searchCards } from '../core/search.js';
 import { countAwakenings, awakeningName, WEAPON_GROUPS, ASSIST_AWAKENING, resonates } from '../core/awakenings.js';
 import { icon } from '../icon.js';
-import { condition, pickSkills, pickAwakenings, awakeningRow, chips, wearerField, wearerOf, wearerFilter } from './parts.js';
+import { AWK_GROUPS, notOnWeapons, condition, pickSkills, pickAwakenings, awakeningRow, chips, wearerField, wearerOf, wearerFilter } from './parts.js';
 
 const EMPTY = () => ({ awakenings: [], active: [], main: null, type: null, maxCd: null, ownedOnly: false, sort: 'awk' });
 // 按鈕上的短名，完整名稱在下面的已選清單
 const SHORT = { 21: '技能加速', 46: '隊伍 HP', 61: '10 連擊', 131: '部位破壞', 19: '操作時間', 43: '7 連擊', 11: '暗闇', 54: '雲', 55: '封條', 136: '技能延遲', 12: '妨礙', 106: '浮遊', 28: '技能封印', 10: '封鎖', 13: '毒', 148: '武器無效', 14: '火', 15: '水', 16: '木', 17: '光', 18: '暗', 29: '回復' };
 let f = { ...EMPTY(), ...store.get('weapon', {}) };
-let db, root, weapons = [], limit = 30, moreOpen = false;
+let db, root, weapons = [], groups = {}, limit = 30, moreOpen = false;
+
+/** 由「找技能」帶入覺醒 */
+export function setWeapon(awakenings) { f = { ...EMPTY(), awakenings }; store.set('weapon', f); }
 
 export function renderWeapon(main, data) {
   root = main; db = data; limit = 30;
   weapons = db.cards.filter(c => c.awakenings.includes(ASSIST_AWAKENING));
+  // 只列出真的有武器擁有的覺醒
+  groups = Object.fromEntries(Object.entries(AWK_GROUPS).map(([t, l]) => { const none = new Set(notOnWeapons(weapons, l.map(([base]) => ({ base }))).map(a => a.base)); return [t, l.filter(([id]) => !none.has(id))]; }).filter(([, l]) => l.length));
   paint();
 }
 function changed(all = true) { store.set('weapon', f); limit = 30; all ? paint() : results(); }
@@ -33,7 +38,7 @@ function paint() {
       h('h1', {}, '武器要帶什麼覺醒？'),
       Object.entries(WEAPON_GROUPS).map(([title, ids]) => [h('h2', {}, title), h('div', { class: 'reqs quick' }, ids.map(quick))]),
       f.awakenings.length > 0 && h('ul', { class: 'conds' }, f.awakenings.map(a => awakeningRow(a, f.awakenings, changed))),
-      h('div', { class: 'row' }, button('＋ 其他覺醒', () => pickAwakenings(f.awakenings, changed)),
+      h('div', { class: 'row' }, button('＋ 其他覺醒', () => pickAwakenings(f.awakenings, changed, groups)),
         (f.awakenings.length + more > 0) && button('全部清除', () => { f = EMPTY(); changed(); })),
       wearerField(db, changed),
       h('div', { class: 'filters' },

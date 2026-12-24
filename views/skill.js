@@ -3,7 +3,9 @@ import { EFFECTS, describe } from '../core/skills.js';
 import { describeLeader } from '../core/leader.js';
 import { searchCards } from '../core/search.js';
 import { isEquipment } from '../core/match.js';
-import { condition, pickSkills, pickAwakenings, awakeningRow, chips } from './parts.js';
+import { condition, pickSkills, pickAwakenings, awakeningRow, chips, notOnWeapons } from './parts.js';
+import { setWeapon } from './weapon.js';
+import { awakeningName, RESONANCE } from '../core/awakenings.js';
 
 const EMPTY = () => ({ name: '', active: [], leader: [], awakenings: [], withSuper: true, role: 'any', main: null, sub: null, type: null, maxCd: null, noTransform: false, ownedOnly: false, sort: 'cd' });
 const COMMON = ['voidDamage', 'voidAttr', 'pierce', 'shield', 'cap', 'haste', 'delay', 'unAwoken', 'unMatch', 'reduce', 'orbs'];
@@ -48,7 +50,7 @@ function paint() {
           check('不要變身後的型態', f.noTransform, v => { f.noTransform = v; changed(false); })),
         h('h2', {}, '覺醒'),
         f.awakenings.length > 0 && h('ul', { class: 'conds' }, f.awakenings.map(a => awakeningRow(a, f.awakenings, changed))),
-        h('div', { class: 'row' }, button('＋ 選擇覺醒', () => pickAwakenings(f.awakenings, changed)), check('包括超覺醒', f.withSuper, v => { f.withSuper = v; changed(false); })))),
+        h('div', { class: 'row' }, button('＋ 選擇覺醒', () => pickAwakenings(f.awakenings, changed)), check('包括超覺醒和同步覺醒', f.withSuper, v => { f.withSuper = v; changed(false); })))),
     h('section', { id: 'hits', 'aria-label': '搜尋結果' }));
   results();
 }
@@ -58,6 +60,18 @@ function results() {
   const { ownedOnly, ...rest } = f;
   const filled = f.active.length + f.leader.length + f.awakenings.length || f.name.trim() || [f.main, f.sub, f.type, f.maxCd].some(x => x != null);
   if (!filled) { box.replaceChildren(h('p', { class: 'dim' }, '選一個技能就會列出結果。可以選多個，會找同時具備的寵物。')); return; }
+  // 選了武器不會有的覺醒，一定是 0 隻，直接說明原因
+  const never = f.role === 'assist' ? notOnWeapons(cards, f.awakenings) : [];
+  if (never.length) {
+    const others = f.awakenings.filter(a => !never.includes(a));
+    box.replaceChildren(h('section', { class: 'panel' },
+      h('p', {}, h('strong', {}, `沒有武器帶有「${never.map(a => awakeningName(a.base)).join('」「')}」`)),
+      never.some(a => a.base === RESONANCE) && h('p', {}, '輔助共鳴是隊員的覺醒。武器只要跟隊員主屬性相同，並有一個類型相同，就能觸發。'),
+      h('div', { class: 'row' },
+        never.some(a => a.base === RESONANCE) && button('去「找武器」找能觸發共鳴的', () => { setWeapon(others.map(a => ({ ...a }))); location.hash = 'weapon'; }, 'primary'),
+        button('改為找有這個覺醒的隊員', () => { f.role = 'member'; f.withSuper = true; changed(); }))));
+    return;
+  }
   const list = searchCards(cards, { ...rest, owned: ownedOnly ? owned : null });
   box.replaceChildren(
     h('p', { role: 'status' }, h('strong', {}, `${list.length.toLocaleString()} 隻`), list.length === 0 && ' — 試試降低數值、回合，或移除一項條件。'),

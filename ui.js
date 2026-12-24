@@ -52,7 +52,8 @@ export const awkText = ids => ids.map(awakeningName).join('、');
 /** 一排覺醒圖示，按一下看說明 */
 export const awkIcons = ids => h('div', { class: 'awks' }, ids.map(id => h('a', { href: `#awakening/${id}` }, icon(id))));
 export const awkView = c => [c.awakenings.length > 0 && awkIcons(c.awakenings),
-  c.supers.length > 0 && h('div', { class: 'super' }, h('span', { class: 'dim' }, '超覺醒'), awkIcons(c.supers))];
+  c.supers.length > 0 && h('div', { class: 'super' }, h('span', { class: 'dim' }, '超覺醒'), awkIcons(c.supers)),
+  c.syncs.length > 0 && h('div', { class: 'super' }, h('span', { class: 'dim' }, '同步覺醒'), awkIcons(c.syncs))];
 
 export function skillView(c) {
   if (!c.skill) return [h('p', { class: 'dim' }, '沒有主動技能')];
@@ -61,4 +62,5 @@ export function skillView(c) {
 export const moreInfo = c => h('details', {}, h('summary', { class: 'dim' }, '完整資料'), skillView(c),
   c.leader && h('p', {}, h('strong', {}, '隊長技能　'), clean(c.leader.text)),
   h('p', {}, h('strong', {}, '覺醒　'), awkText(c.awakenings) || '沒有'),
-  c.supers.length > 0 && h('p', {}, h('strong', {}, '超覺醒　'), awkText(c.supers)));
+  c.supers.length > 0 && h('p', {}, h('strong', {}, '超覺醒　'), awkText(c.supers)),
+  c.syncs.length > 0 && h('p', {}, h('strong', {}, '同步覺醒　'), awkText(c.syncs)));

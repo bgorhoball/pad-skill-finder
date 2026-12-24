@@ -59,7 +59,7 @@ export function compare(reqs, target, cand, { role = 'member', focus = 'both' } 
   const active = reqs.filter(r => r.state !== OFF);
   const effects = (cand.skill?.stages || []).flatMap(s => s.effects);
   // 武器只有「輔助覺醒」才會把覺醒帶過去
-  const awk = role === 'member' || cand.awakenings.includes(ASSIST_AWAKENING) ? countAwakenings(cand.awakenings) : new Map();
+  const awk = role === 'member' || cand.awakenings.includes(ASSIST_AWAKENING) ? countAwakenings(role === 'member' ? [...cand.awakenings, ...cand.syncs] : cand.awakenings) : new Map();
 
   // 超覺醒只能選一個：選最能補足缺口的
   let superPick = null;
