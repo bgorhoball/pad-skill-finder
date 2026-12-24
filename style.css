@@ -16,7 +16,7 @@ input, select, button, textarea { font: inherit; color: inherit; border: 1px sol
 #q { flex: 1; min-width: 0; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 textarea { width: 100%; min-height: 88px; }
 button { cursor: pointer; }
-button[type=submit], .primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
+.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 #status { margin: 8px 0 0; color: var(--dim); font-size: .875rem; min-height: 1.5em; }
 #status.error { color: var(--no); }
@@ -76,9 +76,27 @@ nav a[aria-current] { color: var(--accent); border-color: var(--accent); }
 .more summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 600; }
 .more .filters { margin-top: 0; }
 .tags { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: .875rem; }
-.tags li { border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; color: var(--dim); }
-.tags .hit { color: var(--ok); border-color: var(--ok); font-weight: 600; }
 .score { white-space: nowrap; }
 dialog { width: 100%; max-width: 720px; height: 100dvh; max-height: none; margin: 0 auto; border: 0; padding: 0 16px 32px; background: var(--bg); color: var(--ink); }
 .dlghead { position: sticky; top: 0; background: var(--bg); padding: max(12px, env(safe-area-inset-top)) 0 12px; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
 .dlghead input { grid-column: 1 / -1; }
+.tags .hit { display: inline-flex; align-items: center; gap: 6px; background: var(--accent); color: var(--on-accent); border-radius: 6px; padding: 4px 10px 4px 4px; font-size: .9375rem; font-weight: 600; }
+.n { display: inline-grid; place-items: center; min-width: 1.5em; height: 1.5em; border-radius: 4px; background: var(--accent); color: var(--on-accent); font-size: .875rem; font-weight: 700; }
+.cond .n { margin-right: 8px; }
+.hit .n { background: var(--on-accent); color: var(--accent); }
+#theme { margin-left: auto; align-self: center; border: 0; background: none; color: var(--dim); font-size: .875rem; padding: 8px; white-space: nowrap; }
+nav a { white-space: nowrap; }
+.awkicon { display: block; width: 28px; height: 28px; flex: none; }
+.awks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.awks a { display: block; border-radius: 7px; }
+.super { display: flex; gap: 8px; align-items: baseline; } .super .dim { white-space: nowrap; }
+.pick, .req, .awk span { display: inline-flex; align-items: center; gap: 8px; }
+.req .awkicon { width: 24px; height: 24px; } .req b { margin: 0; }
+.awkrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.awkbtn { display: grid; justify-items: center; gap: 2px; padding: 8px; min-width: 52px; }
+.awkbtn .awkicon { width: 32px; height: 32px; } .awkbtn small { color: var(--dim); font-variant-numeric: tabular-nums; }
+.awkbtn:disabled { opacity: .55; cursor: default; }
+.entry.focus { border-color: var(--accent); outline: 2px solid var(--accent); }
+.ver { margin-left: 8px; font-size: .75rem; color: var(--part); white-space: nowrap; } .ver.new { color: var(--ok); font-weight: 700; }
+main input[type=search] { width: 100%; }
+.entry .when { font-size: 1.125rem; font-weight: 700; color: var(--accent); margin: 4px 0 0; } .entry .dim { margin: 2px 0 10px; }

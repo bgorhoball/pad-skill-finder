@@ -1,11 +1,12 @@
-import { h, button, segment, select, check, ownButton, heading, transformNote, moreInfo, clean, go, owned, store, ATTR, TYPE } from '../ui.js';
+import { h, button, segment, select, check, ownButton, heading, transformNote, moreInfo, awkView, clean, go, owned, store, ATTR, TYPE } from '../ui.js';
 import { EFFECTS, MODE, describe } from '../core/skills.js';
 import { LEADER, describeLeader } from '../core/leader.js';
-import { GROUPS, searchCards } from '../core/search.js';
+import { icon } from '../icon.js';
+import { GROUPS, searchCards, satisfy } from '../core/search.js';
 import { BASE_AWAKENINGS, awakeningName } from '../core/awakenings.js';
 import { isEquipment } from '../core/match.js';
 
-const EMPTY = () => ({ active: [], leader: [], awakenings: [], withSuper: true, role: 'any', main: null, sub: null, type: null, maxCd: null, noTransform: false, ownedOnly: false, sort: 'cd' });
+const EMPTY = () => ({ name: '', active: [], leader: [], awakenings: [], withSuper: true, role: 'any', main: null, sub: null, type: null, maxCd: null, noTransform: false, ownedOnly: false, sort: 'cd' });
 const VALUE = new Set(Object.keys(EFFECTS).filter(k => EFFECTS[k].unit));
 const COLORS = ['火', '水', '木', '光', '暗', '回復', '妨礙', '毒'];
 const HAS_COLOR = new Set(['orbs', 'skyfall', 'onlyFall', 'enemyAttr', 'selfAttr']);
@@ -17,6 +18,8 @@ let tab = 'active', limit = 30, cards = [], root = null;
 
 /** 其他頁面帶入條件 */
 export function setConditions(active, role) { f = { ...EMPTY(), active, role }; tab = 'active'; store.set('search', f); }
+
+export function setAwakening(base) { f = { ...EMPTY(), awakenings: [{ base, count: 1 }], sort: 'new' }; moreOpen = true; store.set('search', f); }
 
 export function renderSkill(main, db) { root = main; cards = db.cards; limit = 30; paint(); }
 
@@ -33,7 +36,7 @@ function condition(c, list) {
   const active = tab === 'active';
   const canLoop = active && d.turns;
   return h('li', { class: 'cond' },
-    h('div', { class: 'top' }, h('strong', {}, d.name), h('button', { type: 'button', class: 'x', 'aria-label': `移除${d.name}`, onclick: () => { list.splice(list.indexOf(c), 1); changed(); } }, '✕')),
+    h('div', { class: 'top' }, h('strong', {}, h('span', { class: 'n' }, `${list.indexOf(c) + 1}`), d.name), h('button', { type: 'button', class: 'x', 'aria-label': `移除${d.name}`, onclick: () => { list.splice(list.indexOf(c), 1); changed(); } }, '✕')),
     h('div', { class: 'opts' },
       active && c.key === 'orbs' && select('做法', [[undefined, '不限'], ...Object.entries(MODE)], c.mode, v => { c.mode = v; changed(); }),
       active && c.key === 'board' && select('大小', [[undefined, '不限'], ['7×6', '7×6'], ['6×5', '6×5'], ['5×4', '5×4']], c.size, v => { c.size = v; changed(false); }),
@@ -48,11 +51,11 @@ function condition(c, list) {
 }
 
 // ---- 選單（全螢幕對話框）----
-function picker(title, groups, isOn, toggle) {
+function picker(title, groups, isOn, toggle, withIcon) {
   const items = [];
   const body = Object.entries(groups).map(([g, list]) => {
     const box = h('div', { class: 'reqs' }, list.map(([key, name]) => {
-      const b = h('button', { type: 'button', class: 'pick', 'aria-pressed': isOn(key), onclick: () => { toggle(key); b.setAttribute('aria-pressed', isOn(key)); } }, name);
+      const b = h('button', { type: 'button', class: 'pick', 'aria-pressed': isOn(key), onclick: () => { toggle(key); b.setAttribute('aria-pressed', isOn(key)); } }, withIcon && icon(key), name);
       items.push([b, name]);
       return b;
     }));
@@ -84,13 +87,13 @@ function pickAwakenings() {
   picker('選擇覺醒', { '大覺醒會自動折算成小覺醒': BASE_AWAKENINGS.map(id => [id, awakeningName(id)]) }, id => f.awakenings.some(a => a.base === id), id => {
     const i = f.awakenings.findIndex(a => a.base === id);
     if (i >= 0) f.awakenings.splice(i, 1); else f.awakenings.push({ base: id, count: 1 });
-  });
+  }, true);
 }
 
 function awakeningRow(a) {
   const n = h('output', {}, `×${a.count}`);
   const step = d => () => { a.count = Math.max(1, Math.min(12, a.count + d)); n.textContent = `×${a.count}`; changed(false); };
-  return h('li', { class: 'cond awk' }, h('span', {}, awakeningName(a.base)),
+  return h('li', { class: 'cond awk' }, h('span', {}, icon(a.base), awakeningName(a.base)),
     h('button', { type: 'button', class: 'x', 'aria-label': `減少${awakeningName(a.base)}`, onclick: step(-1) }, '−'), n,
     h('button', { type: 'button', class: 'x', 'aria-label': `增加${awakeningName(a.base)}`, onclick: step(1) }, '＋'),
     h('button', { type: 'button', class: 'x', 'aria-label': `移除${awakeningName(a.base)}`, onclick: () => { f.awakenings.splice(f.awakenings.indexOf(a), 1); changed(); } }, '✕'));
@@ -101,7 +104,7 @@ function paint() {
   const list = f[tab];
   const any = [[null, '不限']];
   const attrs = [...any, ...ATTR.map((t, i) => [i, t]), [-1, '沒有']];
-  const moreCount = [f.main, f.sub, f.type, f.maxCd].filter(x => x != null).length + f.awakenings.length + (f.noTransform ? 1 : 0);
+  const moreCount = [f.main, f.sub, f.type, f.maxCd].filter(x => x != null).length + f.awakenings.length + (f.noTransform ? 1 : 0) + (f.name ? 1 : 0);
   const n = k => (f[k].length ? `（${f[k].length}）` : '');
   root.replaceChildren(
     h('section', { class: 'panel' },
@@ -117,6 +120,7 @@ function paint() {
         check('只看我有的', f.ownedOnly, v => { f.ownedOnly = v; changed(false); })),
       h('details', { class: 'more', open: moreOpen, ontoggle: e => { moreOpen = e.target.open; } }, h('summary', {}, `更多條件${moreCount ? `（${moreCount}）` : ''}`),
         h('div', { class: 'filters' },
+          h('label', {}, '名稱包含（日文）', h('input', { type: 'text', value: f.name, placeholder: '例如 上杉', oninput: e => { f.name = e.target.value; changed(false); } })),
           select('主屬性', attrs.slice(0, 6), f.main, v => { f.main = v; changed(false); }),
           select('副屬性', attrs, f.sub, v => { f.sub = v; changed(false); }),
           select('類型', [...any, ...['4', '5', '7', '1', '6', '2', '3', '8', '0', '14', '12', '15'].map(k => [+k, TYPE[k]])], f.type, v => { f.type = v; changed(false); }),
@@ -132,7 +136,7 @@ function paint() {
 function results() {
   const box = document.getElementById('hits');
   const { ownedOnly, ...rest } = f;
-  const filled = f.active.length + f.leader.length + f.awakenings.length || [f.main, f.sub, f.type, f.maxCd].some(x => x != null);
+  const filled = f.active.length + f.leader.length + f.awakenings.length || f.name.trim() || [f.main, f.sub, f.type, f.maxCd].some(x => x != null);
   if (!filled) { box.replaceChildren(h('p', { class: 'dim' }, '選一個技能就會列出結果。可以選多個，會找同時具備的寵物。')); return; }
   const list = searchCards(cards, { ...rest, owned: ownedOnly ? owned : null });
   box.replaceChildren(
@@ -143,15 +147,22 @@ function results() {
 
 function card(r) {
   const c = r.card, s = r.stage, n = c.skill?.stages.length || 0;
-  const chips = (all, hits, text) => h('ul', { class: 'tags' }, [...all].sort((a, b) => hits.has(b) - hits.has(a)).map(e => h('li', { class: hits.has(e) ? 'hit' : '' }, text(e))));
+  // 標上條件的編號，讓人一眼看到哪個效果對應哪個條件
+  const chips = (all, conds, text) => {
+    const no = new Map();
+    conds.forEach((q, i) => satisfy(q, all)?.forEach(e => no.set(e, [...(no.get(e) || []), i + 1])));
+    const rest = all.filter(e => !no.has(e));
+    return [no.size > 0 && h('ul', { class: 'tags' }, [...no].sort((a, b) => a[1][0] - b[1][0]).map(([e, ns]) => h('li', { class: 'hit' }, ns.map(n => h('span', { class: 'n' }, `${n}`)), text(e)))),
+      rest.length > 0 && h('p', { class: 'dim' }, `${no.size ? '另有：' : ''}${rest.map(text).join('、')}`)];
+  };
   return h('li', { class: 'panel' },
     h('div', { class: 'top' },
       h('div', {}, heading(c), h('div', {}, c.name), transformNote(c)),
       s && h('div', { class: 'score' }, h('small', {}, 'CD '), `${s.cd}`)),
     s && (f.active.length > 0 || !f.leader.length) && [
       h('p', {}, n > 1 && h('strong', {}, `第 ${c.skill.stages.indexOf(s) + 1} 段　`), clean(s.text)),
-      chips(s.effects, r.hits, e => describe(e) + (e.loop ? '・Loop' : ''))],
-    f.leader.length > 0 && [h('p', {}, clean(c.leader.text)), chips(c.leader.effects, r.leaderHits, describeLeader)],
-    moreInfo(c),
+      chips(s.effects, f.active, e => describe(e) + (e.loop ? '・Loop' : ''))],
+    f.leader.length > 0 && [h('p', {}, clean(c.leader.text)), chips(c.leader.effects, f.leader, describeLeader)],
+    awkView(c), moreInfo(c),
     h('div', { class: 'row' }, ownButton(c, () => f.ownedOnly && results()), button('找這隻的替代', () => go(c.id, f.role === 'assist' || isEquipment(c) ? 'assist' : 'member'))));
 }

@@ -1,6 +1,7 @@
 # PAD 替代搜尋（PWA）
 
 - **找技能**：選擇主動或隊長技能效果，設定最少數值、回合、Loop、顏色和對象，找出同時具備的寵物。
+- **覺醒**：用繁體中文解說每個覺醒，並標示最近新增和調整的。
 - **找替代**：輸入缺少的寵物編號，找出技能或覺醒相似的隊員或武器。
 
 網址：<https://bgorhoball.github.io/pad-skill-finder/>
@@ -31,5 +32,7 @@ npm run coverage -- <PADDashFormation>/monsters-info   # 找出解析器未認�
 | `core/awakenings.js` | 覺醒名稱和大小覺醒折算 |
 | `core/match.js` | 比對和排名 |
 | `core/leader.js` | 隊長技能分類 |
+| `core/guide.js` | 覺醒的繁中說明 |
+| `icon.js` | 自製覺醒圖示（不使用遊戲圖片） |
 | `core/search.js` | 按技能條件搜尋 |
 | `app.js`、`ui.js`、`views/` | 介面 |

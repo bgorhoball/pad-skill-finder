@@ -1,9 +1,10 @@
 import { loadCached, update, hydrate } from './core/data.js';
 import { isEquipment } from './core/match.js';
-import { h, button, go } from './ui.js';
+import { h, button } from './ui.js';
 import { renderSkill } from './views/skill.js';
 import { renderMonster } from './views/monster.js';
 import { renderBox } from './views/box.js';
+import { renderGuide } from './views/guide.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), status = $('status'), q = $('q');
@@ -13,17 +14,19 @@ const say = (msg, error = false) => { status.textContent = msg; status.classList
 const usualRole = c => (c && isEquipment(c) ? 'assist' : 'member');
 const panel = (...kids) => main.replaceChildren(h('section', { class: 'panel' }, kids));
 
-function route() {
+function route(typing = false) {
   if (!db) return;
   const [page, role] = decodeURIComponent(location.hash.slice(1)).split('/');
   $('tab-skill').toggleAttribute('aria-current', !page);
   $('tab-box').toggleAttribute('aria-current', page === 'box');
-  if (!/^\d+$/.test(page)) q.value = '';
+  $('tab-awakening').toggleAttribute('aria-current', page === 'awakening');
+  if (!typing && !/^\d+$/.test(page)) q.value = '';
   if (!page) return renderSkill(main, db);
   if (page === 'box') return renderBox(main, db);
-  if (page === 'find') return renderMatches(role || '');
+  if (page === 'awakening') return renderGuide(main, db, +role || 0);
+  if (!/^\d+$/.test(page)) { location.replace('#'); return; }
   const c = db.byId.get(+page);
-  q.value = page;
+  if (!typing) q.value = page;
   if (!c) {
     return panel(h('h1', {}, `資料中沒有 No. ${page}`),
       h('p', {}, +page > db.maxId ? `目前最新是 No. ${db.maxId}。這隻可能已公布但遊戲還未推出，通常要等遊戲更新後數日才會有。` : '這個編號沒有對應的寵物。'));
@@ -31,23 +34,22 @@ function route() {
   renderMonster(main, db, c, role === 'member' || role === 'assist' ? role : usualRole(c));
 }
 
-function renderMatches(text) {
-  q.value = text;
-  const key = text.normalize('NFKC').toLowerCase();
-  const list = db.cards.filter(c => c.name.normalize('NFKC').toLowerCase().includes(key)).sort((a, b) => b.id - a.id).slice(0, 30);
-  panel(h('h1', {}, list.length ? `「${text}」的搜尋結果` : `找不到「${text}」`),
-    list.length ? h('div', { class: 'row' }, list.map(c => button(`No. ${c.id} ${c.name}`, () => go(c.id, usualRole(c))))) : h('p', {}, '名稱要用日文。用編號搜尋最準確。'));
+// 輸入編號時即時顯示。同一次輸入只留一筆瀏覽記錄，按返回就回到輸入前的頁面
+let timer = 0, live = false;
+function openTyped() {
+  clearTimeout(timer);
+  const id = parseInt(q.value.normalize('NFKC'), 10);
+  if (!db || !(id > 0)) return;
+  const c = db.byId.get(id), url = `#${id}${c ? `/${usualRole(c)}` : ''}`;
+  if (location.hash === url) return;
+  history[live ? 'replaceState' : 'pushState'](null, '', url);
+  live = true;
+  route(true);
 }
-
-$('search').addEventListener('submit', e => {
-  e.preventDefault();
-  const text = q.value.trim();
-  if (!db || !text) return;
-  q.blur();
-  const next = /^\d+$/.test(text) ? `${+text}/${usualRole(db.byId.get(+text))}` : `find/${encodeURIComponent(text.replaceAll('/', ' '))}`;
-  if (location.hash === `#${next}`) route(); else location.hash = next;
-});
-addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
+q.addEventListener('focus', () => { live = false; q.select(); });
+q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(openTyped, 250); });
+$('search').addEventListener('submit', e => { e.preventDefault(); openTyped(); q.blur(); });
+addEventListener('hashchange', () => { live = false; route(); scrollTo(0, 0); });
 
 const showVersion = (raw, note = '') => say(`資料日期 ${new Date(raw.updateTime).toLocaleDateString('zh-Hant')}・最新 No. ${db.maxId}${note}`);
 async function start() {

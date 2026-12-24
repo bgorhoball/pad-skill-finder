@@ -1,4 +1,5 @@
 import { awakeningName } from './core/awakenings.js';
+import { icon } from './icon.js';
 
 export const ATTR = ['火', '水', '木', '光', '暗'];
 export const TYPE = { 4: '龍', 5: '神', 7: '惡魔', 1: '平衡', 6: '攻擊', 2: '體力', 3: '回復', 8: '機械', 0: '進化', 14: '強化', 12: '覺醒', 15: '販賣' };
@@ -47,6 +48,11 @@ export const heading = c => [
 export const transformNote = c => c.transformsFrom.length > 0 && h('div', { class: 'dim' }, `變身後的型態，變身前是 No. ${c.transformsFrom.join('、')}`);
 export const clean = t => t.replace(/\n/g, '').replace(/\^(?!p\^)[a-z0-9]+\^/g, ' ').replace(/\^p/g, ' ');
 export const awkText = ids => ids.map(awakeningName).join('、');
+
+/** 一排覺醒圖示，按一下看說明 */
+export const awkIcons = ids => h('div', { class: 'awks' }, ids.map(id => h('a', { href: `#awakening/${id}` }, icon(id))));
+export const awkView = c => [c.awakenings.length > 0 && awkIcons(c.awakenings),
+  c.supers.length > 0 && h('div', { class: 'super' }, h('span', { class: 'dim' }, '超覺醒'), awkIcons(c.supers))];
 
 export function skillView(c) {
   if (!c.skill) return [h('p', { class: 'dim' }, '沒有主動技能')];

@@ -7,6 +7,9 @@ import { slim, hydrate } from '../core/data.js';
 import { searchCards, satisfy, conditionsFrom } from '../core/search.js';
 import { parseLeader, describeLeader } from '../core/leader.js';
 import { EFFECTS } from '../core/skills.js';
+import { GUIDE } from '../core/guide.js';
+import { BASE_AWAKENINGS } from '../core/awakenings.js';
+import { hasIcon } from '../icon.js';
 
 const labels = s => parseText(s).map(text);
 
@@ -140,4 +143,16 @@ test('搜尋覺醒：超覺醒最多補一項', () => {
 test('由寵物技能產生的條件一定找得到牠自己', () => {
   const e = parseText('5ターンの間、自分のダメージ上限値が300億、ダメージを40%軽減。シールドを2つ破壊。[ロック]を解除し、[火][水]を5個ずつ生成。');
   for (const c of conditionsFrom(e, EFFECTS)) assert.ok(satisfy(c, e), c.key);
+});
+
+test('每個基本覺醒都有一項說明和圖示，而且不重複', () => {
+  const ids = GUIDE.flatMap(([, list]) => list.flatMap(e => e.ids));
+  assert.equal(new Set(ids).size, ids.length);
+  for (const id of [...BASE_AWAKENINGS, 49, 63]) { assert.ok(ids.includes(id), `說明 ${id}`); assert.ok(hasIcon(id), `圖示 ${id}`); }
+  for (const [, list] of GUIDE) for (const e of list) assert.ok(e.when && e.gives, e.name);
+});
+
+test('名稱篩選可以和技能一起用', () => {
+  const db = hydrate(slim([mon(1, { name: '上杉謙信' }), mon(2, { name: 'ラム' })], skills));
+  assert.deepEqual(searchCards(db.cards, { name: '上杉', active: [{ key: 'shield' }] }).map(r => r.card.id), [1]);
 });

@@ -60,11 +60,14 @@ function hasAwakenings(card, list, withSuper) {
 }
 
 /**
- * f: { active:[條件], leader:[條件], awakenings:[{base,count}], withSuper, role, main, sub, type, maxCd, noTransform, owned:Set|null, sort }
+ * f: { name, active:[條件], leader:[條件], awakenings:[{base,count}], withSuper, role, main, sub, type, maxCd, noTransform, owned:Set|null, sort }
  */
 export function searchCards(cards, f) {
   const out = [];
+  const norm = s => s.normalize('NFKC').toLowerCase();
+  const name = norm(f.name || '').trim();
   for (const c of cards) {
+    if (name && !norm(c.name).includes(name)) continue;
     if (f.role === 'assist' && (!c.canAssist || c.transformsFrom.length)) continue;
     if (f.role === 'member' && c.awakenings.includes(ASSIST_AWAKENING)) continue;
     if (f.main != null && c.attrs[0] !== f.main) continue;

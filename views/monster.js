@@ -1,7 +1,8 @@
-import { h, button, segment, select, check, ownButton, heading, transformNote, moreInfo, skillView, clean, awkText, go, owned, ATTR } from '../ui.js';
+import { h, button, segment, select, check, ownButton, heading, transformNote, moreInfo, awkView, skillView, clean, go, owned, ATTR } from '../ui.js';
 import { requirements, findSubstitutes, MUST, WANT, OFF } from '../core/match.js';
 import { conditionsFrom } from '../core/search.js';
 import { EFFECTS } from '../core/skills.js';
+import { icon } from '../icon.js';
 import { setConditions } from './skill.js';
 
 let db, target, reqs, limit;
@@ -11,7 +12,7 @@ const STATE = { [WANT]: '想要', [MUST]: '必須', [OFF]: '不要' };
 const NEXT = { [WANT]: MUST, [MUST]: OFF, [OFF]: WANT };
 function reqButton(r) {
   const b = button('', () => { r.state = NEXT[r.state]; paint(); limit = 20; results(); }, 'req');
-  const paint = () => { b.dataset.state = r.state; b.replaceChildren(h('b', {}, STATE[r.state]), r.label); };
+  const paint = () => { b.dataset.state = r.state; b.replaceChildren(...[h('b', {}, STATE[r.state]), r.kind === 'awakening' && icon(r.base), r.label].filter(Boolean)); };
   paint();
   return b;
 }
@@ -30,7 +31,7 @@ export function renderMonster(main, data, c, role) {
       h('div', { class: 'top' }, h('div', {}, heading(c), h('h1', {}, c.name)), ownButton(c)),
       skillView(c),
       c.leader && h('details', {}, h('summary', { class: 'dim' }, '隊長技能'), h('p', {}, clean(c.leader.text))),
-      c.supers.length > 0 && h('p', { class: 'dim' }, `超覺醒：${awkText(c.supers)}`),
+      awkView(c),
       h('div', { class: 'row' },
         conds.length > 0 && button('用這些技能搜尋', () => { setConditions(conds, role); location.hash = ''; }, 'primary'),
         other(c.transformsTo, '改為比對變身後'), other(c.transformsFrom, '改為比對變身前')),
@@ -57,7 +58,7 @@ function resultCard(r) {
       r.rows.map(x => h('li', { class: cls(x) }, h('span', {}, x.label, x.c < 0.999 && x.have ? ` → ${x.have}` : '', x.c >= 0.999 && x.kind === 'skill' && x.have !== x.label ? `（${x.have}）` : ''))),
       r.cdDiff !== 0 && h('li', { class: r.cdDiff > 0 ? 'part' : 'ok' }, h('span', {}, `CD ${r.cdDiff > 0 ? '多' : '少'} ${Math.abs(r.cdDiff)} 回合`)),
       r.superPick && h('li', { class: 'ok' }, h('span', {}, `超覺醒選「${r.superPick.name}」`))),
-    moreInfo(c),
+    awkView(c), moreInfo(c),
     h('div', { class: 'row' }, ownButton(c, () => opts.ownedOnly && results()), button('找這隻的替代', () => go(c.id, opts.role))));
 }
 
