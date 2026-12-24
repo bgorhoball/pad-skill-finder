@@ -121,6 +121,36 @@ export function parseTeam(text, byId) {
   return { slots, unknown };
 }
 
+/**
+ * 把圖片讀到的編號（有 id、x、y、h）按位置排成隊伍，回傳每隊 6 格的 { m, w }，內容是原本的項目。
+ * 武器和隊員各佔一排，上下都可以；用左右位置配對，所以中間沒有武器也不會移位。
+ */
+export function arrangeTeam(found, byId) {
+  const rows = [];
+  for (const n of [...found].sort((a, b) => a.y - b.y)) {
+    const row = rows.find(r => Math.abs(r[0].y - n.y) < n.h * 2);
+    row ? row.push(n) : rows.push([n]);
+  }
+  rows.forEach(r => r.sort((a, b) => a.x - b.x));
+  const isEquip = n => !!byId.get(n.id)?.awakenings.includes(ASSIST_AWAKENING);
+  const isWeapons = r => r.filter(isEquip).length * 2 > r.filter(n => byId.has(n.id)).length;
+  const teams = [], unused = [];
+  for (let i = 0; i < rows.length; i++) {
+    let members = rows[i], weapons = [];
+    if (rows[i + 1] && isWeapons(rows[i]) !== isWeapons(rows[i + 1])) { if (isWeapons(rows[i])) [weapons, members] = [rows[i], rows[i + 1]]; else weapons = rows[i + 1]; i++; }
+    else if (isWeapons(rows[i])) { unused.push(...rows[i]); continue; }
+    // 由兩排的全部橫向位置得出每一欄，某一格讀不到時留空
+    const all = [...members, ...weapons].sort((a, b) => a.x - b.x), columns = [];
+    for (const n of all) { const c = columns[columns.length - 1]; if (c && n.x - c.x < n.h * 5) c.x = n.x; else columns.push({ x: n.x, first: n.x }); }
+    const step = Math.min(...columns.slice(1).map((c, k) => c.first - columns[k].first));
+    const at = n => (columns.length > 1 ? Math.round((n.x - columns[0].first) / step) : 0);
+    const cells = [];
+    for (const [k, list] of [['m', members], ['w', weapons]]) for (const n of list) (cells[at(n)] ||= {})[k] = n;
+    for (let a = 0; a < cells.length; a += POSITIONS.length) teams.push(POSITIONS.map((_, k) => ({ m: cells[a + k]?.m || null, w: cells[a + k]?.w || null })));
+  }
+  return { teams, unused };
+}
+
 const id = v => (Number.isInteger(v) && v > 0 ? v : null);
 const cleanSlots = a => (Array.isArray(a) ? emptySlots().map((e, i) => ({ m: id(a[i]?.m), w: id(a[i]?.w), s: id(a[i]?.s) })) : null);
 /** 整理讀入的資料（備份檔可能不完整） */

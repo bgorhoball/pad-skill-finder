@@ -1,10 +1,11 @@
 import { h, button, segment, select, ownButton, awkIcons, owned, saveOwned } from '../ui.js';
 import { icon } from '../icon.js';
 import { awakeningName, ASSIST_AWAKENING } from '../core/awakenings.js';
-import { POSITIONS, emptySlots, copySlots, summarize, compareTeams, parseTeam, cleanTeam, newId, resonance } from '../core/team.js';
+import { POSITIONS, emptySlots, copySlots, summarize, compareTeams, parseTeam, arrangeTeam, cleanTeam, newId, resonance } from '../core/team.js';
 import { loadTeams, saveTeams, startPicking, stopPicking } from '../picking.js';
 import { setWearer } from './parts.js';
 import { setWeapon } from './weapon.js';
+import { readNumbers, unsure } from '../core/ocr.js';
 
 let db, root, teams, team, mode = 'orig', form = 'as';
 const save = () => saveTeams(teams);
@@ -30,10 +31,13 @@ function add(slots, name = '') {
 function paintList() {
   const paste = h('textarea', { id: 'paste', placeholder: '14405 12024 14452 14470' });
   const msg = h('p', { class: 'dim', role: 'status' });
+  const imgMsg = h('p', { class: 'dim', role: 'status' });
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, id: 'teamimage', 'aria-label': '選擇隊伍圖片', onchange: () => { if (file.files[0]) readImage(file.files[0], imgMsg); file.value = ''; } });
   root.replaceChildren(
     h('section', { class: 'panel' }, h('h1', {}, '隊伍'),
       h('p', {}, '記下別人的隊伍，再試換成你有的寵物，比較差別。'),
-      h('div', { class: 'row' }, button('＋ 新增隊伍', () => add(emptySlots()), 'primary')),
+      h('div', { class: 'row' }, button('選圖片輸入', () => file.click(), 'primary'), button('＋ 新增隊伍', () => add(emptySlots())), file),
+      h('p', { class: 'dim' }, '圖片要印有「No」編號。只在這部手機上讀取，不會上傳。'), imgMsg,
       h('details', {}, h('summary', { class: 'dim' }, '一次貼上全部編號'),
         h('label', { for: 'paste' }, '由左至右輸入。可以一隻隊員接一把武器，也可以先整排武器、再整排隊員。從圖片複製的文字也可以直接貼上，只會讀「No」後面的編號。'), paste,
         h('div', { class: 'row' }, button('建立', () => {
@@ -51,6 +55,66 @@ function paintList() {
         h('span', { class: 'dim' }, [cards.length > 0 && (missing ? `${missing} 隻未標記為「我有」` : '全部都有'), t.trial && '有試砌'].filter(Boolean).join('　'))));
     })),
     backup());
+}
+
+// ---- 由圖片輸入 ----
+async function readImage(blob, msg) {
+  msg.textContent = '讀取圖片中…';
+  await new Promise(r => setTimeout(r, 30)); // 讓提示先顯示
+  let pic;
+  try { pic = await createImageBitmap(blob); } catch { msg.textContent = '這個檔案不是可以讀取的圖片。'; return; }
+  const k = Math.min(1, 1440 / pic.width, 4000 / pic.height);
+  const canvas = h('canvas', { width: Math.round(pic.width * k), height: Math.round(pic.height * k) });
+  const g = canvas.getContext('2d', { willReadFrequently: true });
+  g.drawImage(pic, 0, 0, canvas.width, canvas.height);
+  pic.close();
+  const found = readNumbers(g.getImageData(0, 0, canvas.width, canvas.height));
+  if (!msg.isConnected) return; // 已經離開這頁
+  const { teams: read } = arrangeTeam(found, db.byId);
+  if (!read.length) { msg.textContent = found.length ? '只讀到武器，讀不到隊員的編號。請改用較清晰的圖片，或手動輸入。' : '讀不到編號。圖片可能太小或太模糊，或者沒有印上「No」編號。請儲存原圖再試，或手動輸入。'; return; }
+  paintCheck(canvas, read);
+}
+
+/** 建立隊伍前先核對：每格顯示圖中的頭像、讀到的編號和名稱 */
+function paintCheck(canvas, read) {
+  const result = read.map(() => emptySlots());
+  const cell = (t, i, kind, n) => {
+    const name = h('span', {}), box = h('div', { class: 'readcell' });
+    const label = `${read.length > 1 ? `第 ${t + 1} 隊 ` : ''}${POSITIONS[i]}的${kind === 'm' ? '隊員' : '武器'}`;
+    const update = (v, typed) => {
+      const c = db.byId.get(v), slot = result[t][i];
+      slot[kind] = v;
+      const equip = c?.awakenings.includes(ASSIST_AWAKENING);
+      const why = !v ? (kind === 'm' ? '讀不到' : '沒有武器，或讀不到') : !c ? '沒有這個編號' : kind === 'm' && equip ? '這是武器' : kind === 'w' && !c.canAssist ? '這隻不能繼承' : !typed && unsure(n) ? '不太清楚，請核對' : '';
+      box.classList.toggle('verify', !!why && !(kind === 'w' && !v));
+      name.replaceChildren(...[c && h('strong', {}, c.name), why && h('span', { class: 'why' }, why)].filter(Boolean));
+    };
+    const input = h('input', { type: 'text', inputmode: 'numeric', maxlength: 5, value: n?.id ?? '', 'aria-label': `${label}編號`, oninput: e => update(parseInt(e.target.value.normalize('NFKC'), 10) || null, true) });
+    let crop = h('span', { class: 'crop' });
+    if (n) { // 編號在頭像底部，頭像大約是字高的 12 倍
+      const size = n.h * 12.4;
+      crop = h('canvas', { class: 'crop', width: 112, height: 112, 'aria-hidden': 'true' });
+      crop.getContext('2d').drawImage(canvas, n.x - n.h * 4.6, n.y - size, size, size, 0, 0, 112, 112);
+    }
+    update(n?.id ?? null, false);
+    box.append(crop, h('div', {}, h('span', { class: 'dim' }, kind === 'm' ? '隊員' : '武器'), input, name));
+    return box;
+  };
+  const cells = read.map((team6, t) => h('section', { class: 'panel' }, read.length > 1 && h('h2', {}, `第 ${t + 1} 隊`),
+    team6.map((s, i) => h('div', { class: 'readslot' }, h('h2', {}, POSITIONS[i]), cell(t, i, 'm', s.m), cell(t, i, 'w', s.w)))));
+  const n = read.flat().flatMap(s => [s.m, s.w]).filter(Boolean).length;
+  root.replaceChildren(
+    h('section', { class: 'panel' }, h('h1', {}, '核對編號'),
+      h('p', { role: 'status' }, `讀到 ${n} 個編號。`, h('span', { class: 'dim' }, '黃色框的請對照圖片改正，其餘也快速看一眼名稱。')),
+      h('div', { class: 'row' }, button('取消', () => paintList()))),
+    ...cells,
+    h('div', { class: 'row' }, button(read.length > 1 ? `建立 ${read.length} 隊` : '建立隊伍', () => {
+      const made = result.filter(s => s.some(x => x.m || x.w)).map(slots => ({ id: newId(), name: '', link: '', note: '', slots, trial: null }));
+      if (!made.length) return;
+      teams.unshift(...made); save();
+      if (made.length > 1) { paintList(); scrollTo(0, 0); } else location.hash = `team/${made[0].id}`;
+    }, 'primary')));
+  scrollTo(0, 0);
 }
 
 function backup() {

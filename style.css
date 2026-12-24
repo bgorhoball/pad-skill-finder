@@ -133,3 +133,8 @@ nav { gap: 0; } nav a { padding: 10px 8px; } #theme { min-width: 44px; font-size
 .stats .full strong, p.up, .teamdiff .up strong { color: var(--ok); } .stats .zero { color: var(--dim); } .stats .zero .awkicon { opacity: .45; }
 .teamdiff .down strong, p.down { color: var(--no); } .teamdiff { border: 1px solid var(--line); border-radius: 8px; padding: 0 12px 12px; margin-top: 12px; }
 #paste { min-height: 9em; margin-top: 8px; }
+[hidden] { display: none !important; }
+.readslot + .readslot { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); } .readslot h2 { margin: 0 0 8px; color: var(--accent); }
+.readcell { display: flex; gap: 12px; align-items: center; padding: 6px; border: 2px solid transparent; border-radius: 8px; } .readcell.verify { border-color: var(--part); }
+.readcell > div { display: grid; grid-template-columns: 2.5em 7em 1fr; align-items: center; gap: 4px 10px; min-width: 0; } .readcell > div > :last-child { grid-column: 1 / -1; font-size: .875rem; overflow-wrap: anywhere; }
+.crop { width: 64px; height: 64px; border-radius: 6px; background: var(--line); flex: none; } .why { display: block; color: var(--part); }

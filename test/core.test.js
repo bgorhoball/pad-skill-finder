@@ -9,8 +9,10 @@ import { parseLeader, describeLeader } from '../core/leader.js';
 import { EFFECTS } from '../core/skills.js';
 import { GUIDE } from '../core/guide.js';
 import { BASE_AWAKENINGS, WEAPON_GROUPS, resonates, hasResonance } from '../core/awakenings.js';
+import { readNumbers, unsure } from '../core/ocr.js';
+import { GLYPHS, GLYPH_W, GLYPH_H } from '../core/glyphs.js';
 import { hasIcon } from '../icon.js';
-import { emptySlots, copySlots, summarize, compareTeams, parseTeam, cleanTeam, slotAwakenings, formOf, resonance } from '../core/team.js';
+import { emptySlots, copySlots, summarize, compareTeams, parseTeam, arrangeTeam, cleanTeam, slotAwakenings, formOf, resonance } from '../core/team.js';
 
 const labels = s => parseText(s).map(text);
 
@@ -260,4 +262,43 @@ test('隊伍：照圖片的排法貼上，結果一樣', () => {
   assert.deepEqual(parseTeam('+3 LV2 No.1 2', byId).slots[0], { m: 1, w: 2, s: null });
   assert.deepEqual(parseTeam('1 3 2', byId).slots.slice(0, 2), [{ m: 1, w: null, s: null }, { m: 3, w: 2, s: null }]);
   assert.deepEqual(parseTeam('1 1 1 1 1 1 3 2', byId).unknown, [3, 2]);
+});
+
+/** 用字形範本在深色底上畫出一行白字 */
+function draw(text, { cap = 20, W = 300, H = 60 } = {}) {
+  const data = new Uint8ClampedArray(W * H * 4).fill(40);
+  let x = 20;
+  for (const ch of text) {
+    const [, w, h, s] = GLYPHS.find(g => g[0] === ch), pw = Math.round(w * cap), ph = Math.round(h * cap), top = 40 - ph + (ch === '|' ? 4 : 0);
+    for (let j = 0; j < ph; j++) for (let i = 0; i < pw; i++) {
+      const v = 40 + 215 * s[Math.floor(j * GLYPH_H / ph) * GLYPH_W + Math.floor(i * GLYPH_W / pw)] / 9, p = ((top + j) * W + x + i) * 4;
+      data[p] = data[p + 1] = data[p + 2] = v;
+    }
+    x += pw + 3;
+  }
+  return { data, width: W, height: H };
+}
+
+test('圖片：讀出 No 後面的編號，略過等級', () => {
+  for (const [text, id] of [['LV99|No14394', 14394], ['LV120|No11573', 11573], ['No.6028', 6028]]) {
+    const r = readNumbers(draw(text));
+    assert.deepEqual(r.map(n => n.id), [id], text);
+    assert.equal(unsure(r[0]), false, text);
+  }
+  const two = readNumbers(draw('No14394|No1152', { W: 400 }));
+  assert.deepEqual(two.map(n => [n.id, unsure(n)]).sort((a, b) => b[0] - a[0]), [[14394, false], [1152, true]]);
+  assert.deepEqual(readNumbers(draw('LV99|14394')), []);
+  assert.deepEqual(readNumbers({ data: new Uint8ClampedArray(40000).fill(255), width: 100, height: 100 }), []);
+});
+
+test('圖片：按左右位置配對武器和隊員，缺了一格也不會移位', () => {
+  const { byId } = teamDb(), at = (id, col, row) => ({ id, x: 60 + col * 180, y: 200 + row * 300, h: 14 });
+  const ids = t => t.map(s => [s.m?.id ?? null, s.w?.id ?? null]);
+  const members = [0, 1, 2, 3, 4, 5].map(c => at(c % 2 ? 3 : 1, c, 1)), weapons = [0, 2, 5].map(c => at(2, c, 0));
+  const want = [[1, 2], [3, null], [1, 2], [3, null], [1, null], [3, 2]];
+  assert.deepEqual(arrangeTeam([...members, ...weapons], byId).teams.map(ids), [want]);
+  assert.deepEqual(arrangeTeam([...members, ...weapons.map(w => ({ ...w, y: 900 }))], byId).teams.map(ids), [want], '武器在下排');
+  assert.deepEqual(ids(arrangeTeam([...members.slice(1), ...weapons], byId).teams[0])[0], [null, 2], '讀不到隊長');
+  assert.equal(arrangeTeam([...members, ...weapons, ...members.map(m => ({ ...m, y: 1200 }))], byId).teams.length, 2);
+  assert.deepEqual(arrangeTeam([], byId).teams, []);
 });
