@@ -66,7 +66,7 @@ function classify(img, W, b, cap) {
     if (s > (best.get(t.ch) ?? -Infinity)) best.set(t.ch, s);
   }
   const rank = [...best].sort((a, b2) => b2[1] - a[1]);
-  return { ch: rank[0][0], score: rank[0][1], rank, x0: b.x0, x1: b.x1, tall: h > cap * 0.8 && h < cap * 1.2 };
+  return { ch: rank[0][0], score: rank[0][1], rank, x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, tall: h > cap * 0.8 && h < cap * 1.2 };
 }
 
 /** 太闊的部分可能是幾個字黏在一起，試不同位置切開，取整體最像的 */
@@ -127,18 +127,25 @@ function numbers(line) {
   const { chars } = line, out = [];
   for (let i = 0; i + 2 < chars.length; i++) {
     if (chars[i].ch !== 'N' || !'o0'.includes(chars[i + 1].ch)) continue;
+    // 「No」前面有沒有「LV99|」，用來推算頭像的左邊
+    const N = chars[i], before = chars[i - 1];
+    const prefixed = !!before && N.x0 - before.x1 < SIZE * 0.5 && before.y1 - before.y0 > SIZE * 0.8;
+    const level = c => Math.abs(c.y0 - N.y0) < SIZE * 0.18 && Math.abs(c.y1 - N.y1) < SIZE * 0.18; // 數字跟 N 上下對齊，花紋通常不會
     let j = i + 2, text = '', score = 1;
     const second = [];
+    let lastScore = 0;
     if (chars[j].ch === '.') j++;
     for (; j < chars.length && text.length < 5; j++) {
+      if (!level(chars[j])) break;
       const digits = chars[j].rank.filter(([c]) => c >= '0' && c <= '9');
       if (chars[j].x0 - chars[j - 1].x1 > SIZE * 0.5) break;
       if (digits[0][1] < 0.3) { if (chars[j].x1 - chars[j].x0 > SIZE * 0.3 && chars[j].tall) score = 0; break; } // 後面還有字但讀不到
      
-      text += digits[0][0]; score = Math.min(score, digits[0][1]);
+      text += digits[0][0]; lastScore = digits[0][1]; score = Math.min(score, lastScore);
       second.push(digits[0][1] - digits[1][1]);
     }
-    if (text) out.push({ id: Number(text), score, gap: Math.min(...second), x: line.x0 + chars[i].x0 / line.k, y: line.y1, h: line.cap });
+    const x = line.x0 + N.x0 / line.k, h = (N.y1 - N.y0) / line.k;
+    if (text) out.push({ id: Number(text), score, lastScore, gap: Math.min(...second), x, y: line.y0 + N.y1 / line.k, h, left: x - h * (prefixed ? 5 : 0.2) });
   }
   return out;
 }
@@ -146,8 +153,8 @@ function numbers(line) {
 /** 可能讀錯的，畫面上要提示核對 */
 export const unsure = n => n.score < 0.7 || n.gap < 0.1 || n.id < 1000 || n.short;
 
-/** 讀出圖中全部編號，附位置（像素）和把握程度 */
-export function readNumbers({ data, width: W, height: H }) {
+/** 讀出圖中全部編號，附位置（像素）和把握程度。exists 用來排除把花紋當成最後一個數字的情況 */
+export function readNumbers({ data, width: W, height: H }, exists = () => true) {
   const gray = new Uint8Array(W * H);
   for (let i = 0, p = 0; i < gray.length; i++, p += 4) gray[i] = Math.min(data[p], data[p + 1], data[p + 2]);
   const found = [];
@@ -160,6 +167,8 @@ export function readNumbers({ data, width: W, height: H }) {
       if (Math.max(...g.map(b => b.x1)) - Math.min(...g.map(b => b.x0)) < 3 * tall || Math.max(...g.map(b => b.h)) > tall * 2) continue;
       const line = readLine(gray, W, H, g);
       for (const n of line ? numbers(line) : []) {
+        const shorter = Math.floor(n.id / 10);
+        if (!exists(n.id) && n.lastScore < 0.6 && exists(shorter)) n.id = shorter;
         const same = found.findIndex(o => Math.abs(o.x - n.x) < n.h * 2 && Math.abs(o.y - n.y) < n.h);
         if (same < 0) found.push(n); else if (String(n.id).length > String(found[same].id).length || (String(n.id).length === String(found[same].id).length && n.score > found[same].score)) found[same] = n;
       }

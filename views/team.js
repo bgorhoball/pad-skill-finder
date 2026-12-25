@@ -6,6 +6,7 @@ import { loadTeams, saveTeams, startPicking, stopPicking } from '../picking.js';
 import { setWearer } from './parts.js';
 import { setWeapon } from './weapon.js';
 import { readNumbers, unsure } from '../core/ocr.js';
+import { parsePdc } from '../core/pdc.js';
 
 let db, root, teams, team, mode = 'orig', form = 'as';
 const save = () => saveTeams(teams);
@@ -20,6 +21,7 @@ export function renderTeams(main, data, id, which) {
   if (!team) return paintList();
   mode = team.trial && which !== 'orig' ? 'trial' : 'orig';
   paintTeam();
+  notice = '';
 }
 
 // ---- 隊伍清單 ----
@@ -37,7 +39,7 @@ function paintList() {
     h('section', { class: 'panel' }, h('h1', {}, '隊伍'),
       h('p', {}, '記下別人的隊伍，再試換成你有的寵物，比較差別。'),
       h('div', { class: 'row' }, button('選圖片輸入', () => file.click(), 'primary'), button('＋ 新增隊伍', () => add(emptySlots())), file),
-      h('p', { class: 'dim' }, '圖片要印有「No」編號。只在這部手機上讀取，不會上傳。'), imgMsg,
+      h('p', { class: 'dim' }, '圖片要有 PDC 的 QR code，或印有「No」編號。只在這部手機上讀取，不會上傳。'), imgMsg,
       h('details', {}, h('summary', { class: 'dim' }, '一次貼上全部編號'),
         h('label', { for: 'paste' }, '由左至右輸入。可以一隻隊員接一把武器，也可以先整排武器、再整排隊員。從圖片複製的文字也可以直接貼上，只會讀「No」後面的編號。'), paste,
         h('div', { class: 'row' }, button('建立', () => {
@@ -68,11 +70,31 @@ async function readImage(blob, msg) {
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.drawImage(pic, 0, 0, canvas.width, canvas.height);
   pic.close();
-  const found = readNumbers(g.getImageData(0, 0, canvas.width, canvas.height));
+  const pixels = g.getImageData(0, 0, canvas.width, canvas.height);
+  const exact = await readQr(pixels);
   if (!msg.isConnected) return; // 已經離開這頁
-  const { teams: read } = arrangeTeam(found, db.byId);
-  if (!read.length) { msg.textContent = found.length ? '只讀到武器，讀不到隊員的編號。請改用較清晰的圖片，或手動輸入。' : '讀不到編號。圖片可能太小或太模糊，或者沒有印上「No」編號。請儲存原圖再試，或手動輸入。'; return; }
+  if (exact) return addAll(exact, '已由圖中的 QR code 讀入，包括超覺醒。');
+  const { teams: read } = arrangeTeam(readNumbers(pixels, id => db.byId.has(id)), db.byId, canvas.width);
+  if (!read.length) { msg.textContent = '讀不到隊員的編號。圖片可能太小或太模糊，或者沒有 QR code 和「No」編號。請儲存原圖再試，或手動輸入。'; return; }
   paintCheck(canvas, read);
+}
+
+/** 有 PDC 的 QR code 就直接得到整隊；讀不到時回傳 null，改為辨認數字 */
+async function readQr({ data, width, height }) {
+  try {
+    await import('../vendor/jsQR.js');
+    const qr = self.jsQR(data, width, height, { inversionAttempts: 'dontInvert' });
+    return qr && parsePdc(qr.data, db.byId);
+  } catch (e) { console.warn('QR', e); return null; }
+}
+
+let notice = '';
+function addAll(list, text = '') {
+  const made = list.filter(s => s.some(x => x.m || x.w)).map(slots => ({ id: newId(), name: '', link: '', note: '', slots, trial: null }));
+  if (!made.length) return;
+  teams.unshift(...made); save();
+  notice = text;
+  if (made.length > 1) { paintList(); scrollTo(0, 0); } else location.hash = `team/${made[0].id}`;
 }
 
 /** 建立隊伍前先核對：每格顯示圖中的頭像、讀到的編號和名稱 */
@@ -91,10 +113,9 @@ function paintCheck(canvas, read) {
     };
     const input = h('input', { type: 'text', inputmode: 'numeric', maxlength: 5, value: n?.id ?? '', 'aria-label': `${label}編號`, oninput: e => update(parseInt(e.target.value.normalize('NFKC'), 10) || null, true) });
     let crop = h('span', { class: 'crop' });
-    if (n) { // 編號在頭像底部，頭像大約是字高的 12 倍
-      const size = n.h * 12.4;
+    if (n) { // 編號在頭像底部
       crop = h('canvas', { class: 'crop', width: 112, height: 112, 'aria-hidden': 'true' });
-      crop.getContext('2d').drawImage(canvas, n.x - n.h * 4.6, n.y - size, size, size, 0, 0, 112, 112);
+      crop.getContext('2d').drawImage(canvas, n.left, n.y + n.h * 0.6 - n.size, n.size, n.size, 0, 0, 112, 112);
     }
     update(n?.id ?? null, false);
     box.append(crop, h('div', {}, h('span', { class: 'dim' }, kind === 'm' ? '隊員' : '武器'), input, name));
@@ -108,12 +129,7 @@ function paintCheck(canvas, read) {
       h('p', { role: 'status' }, `讀到 ${n} 個編號。`, h('span', { class: 'dim' }, '黃色框的請對照圖片改正，其餘也快速看一眼名稱。')),
       h('div', { class: 'row' }, button('取消', () => paintList()))),
     ...cells,
-    h('div', { class: 'row' }, button(read.length > 1 ? `建立 ${read.length} 隊` : '建立隊伍', () => {
-      const made = result.filter(s => s.some(x => x.m || x.w)).map(slots => ({ id: newId(), name: '', link: '', note: '', slots, trial: null }));
-      if (!made.length) return;
-      teams.unshift(...made); save();
-      if (made.length > 1) { paintList(); scrollTo(0, 0); } else location.hash = `team/${made[0].id}`;
-    }, 'primary')));
+    h('div', { class: 'row' }, button(read.length > 1 ? `建立 ${read.length} 隊` : '建立隊伍', () => addAll(result), 'primary')));
   scrollTo(0, 0);
 }
 
@@ -155,6 +171,7 @@ function paintTeam() {
   root.replaceChildren(
     h('section', { class: 'panel' },
       h('div', { class: 'row first' }, h('a', { href: '#team' }, '‹ 全部隊伍')),
+      notice && h('p', { class: 'yes', role: 'status' }, notice),
       field('隊伍名稱', 'name', 'input'),
       h('details', { open: !!(team.link || team.note) }, h('summary', { class: 'dim' }, '影片連結和備註'), field('連結', 'link', 'input', paintLink), link, field('備註', 'note', 'textarea')),
       team.trial ? segment('版本', [['orig', '原隊'], ['trial', '試砌']], mode, v => { mode = v; paintTeam(); }) : null,

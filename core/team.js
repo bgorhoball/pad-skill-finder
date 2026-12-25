@@ -122,30 +122,35 @@ export function parseTeam(text, byId) {
 }
 
 /**
- * 把圖片讀到的編號（有 id、x、y、h）按位置排成隊伍，回傳每隊 6 格的 { m, w }，內容是原本的項目。
+ * 把圖片讀到的編號（有 id、left、y、h）按位置排成隊伍，回傳每隊 6 格的 { m, w }，內容是原本的項目，加上頭像的 left 和 size。
  * 武器和隊員各佔一排，上下都可以；用左右位置配對，所以中間沒有武器也不會移位。
  */
-export function arrangeTeam(found, byId) {
+export function arrangeTeam(found, byId, width) {
+  if (!found.length) return { teams: [], unused: [] };
   const rows = [];
   for (const n of [...found].sort((a, b) => a.y - b.y)) {
     const row = rows.find(r => Math.abs(r[0].y - n.y) < n.h * 2);
     row ? row.push(n) : rows.push([n]);
   }
-  rows.forEach(r => r.sort((a, b) => a.x - b.x));
+  rows.forEach(r => r.sort((a, b) => a.left - b.left));
   const isEquip = n => !!byId.get(n.id)?.awakenings.includes(ASSIST_AWAKENING);
   const isWeapons = r => r.filter(isEquip).length * 2 > r.filter(n => byId.has(n.id)).length;
+  // 頭像大約是字高的 12.7 倍。剛好是圖片闊度的六分之一時，直接知道是第幾格；否則由最左的一格數起。
+  const h = found.map(n => n.h).sort((a, b) => a - b)[found.length >> 1], six = width / POSITIONS.length;
+  const full = Math.abs(six / (h * 12.7) - 1) < 0.2;
+  const gaps = rows.flatMap(r => r.slice(1).map((n, i) => n.left - r[i].left)).filter(g => g > h * 9);
+  const step = full ? six : Math.min(h * 14, ...gaps);
   const teams = [], unused = [];
   for (let i = 0; i < rows.length; i++) {
     let members = rows[i], weapons = [];
     if (rows[i + 1] && isWeapons(rows[i]) !== isWeapons(rows[i + 1])) { if (isWeapons(rows[i])) [weapons, members] = [rows[i], rows[i + 1]]; else weapons = rows[i + 1]; i++; }
     else if (isWeapons(rows[i])) { unused.push(...rows[i]); continue; }
-    // 由兩排的全部橫向位置得出每一欄，某一格讀不到時留空
-    const all = [...members, ...weapons].sort((a, b) => a.x - b.x), columns = [];
-    for (const n of all) { const c = columns[columns.length - 1]; if (c && n.x - c.x < n.h * 5) c.x = n.x; else columns.push({ x: n.x, first: n.x }); }
-    const step = Math.min(...columns.slice(1).map((c, k) => c.first - columns[k].first));
-    const at = n => (columns.length > 1 ? Math.round((n.x - columns[0].first) / step) : 0);
+    const base = full ? 0 : Math.min(...members.map(n => n.left), ...weapons.map(n => n.left));
     const cells = [];
-    for (const [k, list] of [['m', members], ['w', weapons]]) for (const n of list) (cells[at(n)] ||= {})[k] = n;
+    for (const [k, list] of [['m', members], ['w', weapons]]) for (const n of list) {
+      const at = Math.max(0, Math.round((n.left - base) / step));
+      (cells[at] ||= {})[k] = full ? { ...n, left: at * six, size: six } : { ...n, size: h * 12.7 };
+    }
     for (let a = 0; a < cells.length; a += POSITIONS.length) teams.push(POSITIONS.map((_, k) => ({ m: cells[a + k]?.m || null, w: cells[a + k]?.w || null })));
   }
   return { teams, unused };

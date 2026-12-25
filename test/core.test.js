@@ -11,6 +11,7 @@ import { GUIDE } from '../core/guide.js';
 import { BASE_AWAKENINGS, WEAPON_GROUPS, resonates, hasResonance } from '../core/awakenings.js';
 import { readNumbers, unsure } from '../core/ocr.js';
 import { GLYPHS, GLYPH_W, GLYPH_H } from '../core/glyphs.js';
+import { parsePdc } from '../core/pdc.js';
 import { hasIcon } from '../icon.js';
 import { emptySlots, copySlots, summarize, compareTeams, parseTeam, arrangeTeam, cleanTeam, slotAwakenings, formOf, resonance } from '../core/team.js';
 
@@ -292,13 +293,25 @@ test('圖片：讀出 No 後面的編號，略過等級', () => {
 });
 
 test('圖片：按左右位置配對武器和隊員，缺了一格也不會移位', () => {
-  const { byId } = teamDb(), at = (id, col, row) => ({ id, x: 60 + col * 180, y: 200 + row * 300, h: 14 });
+  const { byId } = teamDb(), at = (id, col, row) => ({ id, left: col * 180, y: 200 + row * 300, h: 14 });
   const ids = t => t.map(s => [s.m?.id ?? null, s.w?.id ?? null]);
   const members = [0, 1, 2, 3, 4, 5].map(c => at(c % 2 ? 3 : 1, c, 1)), weapons = [0, 2, 5].map(c => at(2, c, 0));
   const want = [[1, 2], [3, null], [1, 2], [3, null], [1, null], [3, 2]];
   assert.deepEqual(arrangeTeam([...members, ...weapons], byId).teams.map(ids), [want]);
   assert.deepEqual(arrangeTeam([...members, ...weapons.map(w => ({ ...w, y: 900 }))], byId).teams.map(ids), [want], '武器在下排');
   assert.deepEqual(ids(arrangeTeam([...members.slice(1), ...weapons], byId).teams[0])[0], [null, 2], '讀不到隊長');
+  const few = [at(2, 2, 0), at(2, 3, 0)].map((n, i) => (i ? n : { ...n, left: n.left + 25 })); // 只有兩把武器，其中一把推算得不準
+  assert.deepEqual(arrangeTeam([...members, ...few], byId, 1080).teams.map(ids), [[[1, null], [3, null], [1, 2], [3, 2], [1, null], [3, null]]]);
+  assert.deepEqual(ids(arrangeTeam([members[4]], byId, 1080).teams[0])[4], [1, null], '只讀到一隻也知道是第幾格');
   assert.equal(arrangeTeam([...members, ...weapons, ...members.map(m => ({ ...m, y: 1200 }))], byId).teams.length, 2);
   assert.deepEqual(arrangeTeam([], byId).teams, []);
+});
+
+test('QR code：讀出 PDC 的隊員、武器和超覺醒', () => {
+  const { byId } = teamDb();
+  const [t] = parsePdc('1,0]2}001,07-1,0842,0f0,020c0c}003,080,092,0e-1,0f2', byId);
+  assert.deepEqual(t.slice(0, 3), [{ m: 1, w: null, s: 146 }, { m: null, w: null, s: null }, { m: 3, w: 2, s: null }]);
+  const two = parsePdc('1,1]0}001,0f0}003,0f5]0}001,0f1', byId);
+  assert.deepEqual([two[1][0].m, two[1][1].m, two[1][5].m], [3, 1, 1]);
+  for (const bad of ['https://example.com/', '', '1,0]2}', 'x}001']) assert.equal(parsePdc(bad, byId), null);
 });
