@@ -31,7 +31,7 @@ function add(slots, name = '') {
   teams.unshift(t); save();
   location.hash = `team/${t.id}`;
 }
-/** 清單上的隊伍縮圖：上排隊員，下排是各自的武器 */
+/** 清單上的隊伍縮圖。預設隱藏（隱藏時不會下載），改用遊戲圖示時才取代編號：上排隊員，下排是各自的武器 */
 function faces(slots) {
   const row = (kind, cls) => slots.map(s => { const c = db.byId.get(s[kind]); return c ? portrait(c, cls) : h('span', { class: `portrait vacant ${cls}` }); });
   return h('span', { class: 'faces' }, row('m', ''), slots.some(s => db.byId.has(s.w)) && row('w', 'weapon'));
@@ -59,7 +59,8 @@ function paintList() {
       const missing = t.slots.flatMap(s => [s.m, s.w]).map(x => db.byId.get(x)).filter(c => c && !has(c)).length;
       return h('li', {}, h('a', { class: 'panel teamcard', href: `#team/${t.id}` },
         h('strong', {}, t.name || '未命名隊伍'),
-        cards.length ? faces(t.slots) : h('span', { class: 'dim' }, '還未輸入隊員'),
+        h('span', { class: `dim${cards.length ? ' numbers' : ''}` }, cards.length ? cards.map(c => c.id).join('・') : '還未輸入隊員'),
+        cards.length > 0 && faces(t.slots),
         h('span', { class: 'dim' }, [cards.length > 0 && (missing ? `${missing} 隻未標記為「我有」` : '全部都有'), t.trial && '有試砌'].filter(Boolean).join('　'))));
     })),
     backup());

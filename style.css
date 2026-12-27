@@ -144,3 +144,4 @@ nav { gap: 0; } nav a { padding: 10px 8px; } #theme { min-width: 44px; font-size
 .portrait.loaded canvas { visibility: visible; } .portrait.loaded > span { visibility: hidden; }
 .portrait.weapon { width: 72%; border-radius: 6px; font-size: .5625rem; } .portrait.vacant { border-style: dashed; opacity: .5; }
 .frame0 { border-color: #e2483d; } .frame1 { border-color: #3c84e0; } .frame2 { border-color: #2f9e57; } .frame3 { border-color: #d9a919; } .frame4 { border-color: #9254c8; }
+:root:not(.pictures) .faces, :root.pictures .numbers { display: none; }

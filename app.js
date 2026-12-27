@@ -75,7 +75,7 @@ async function start() {
   }
 }
 
-// 隱藏功能：連按兩下右上角的按鈕，切換自製圖示和遊戲圖示
+// 隱藏功能：連按兩下右上角的按鈕，切換自製圖示和遊戲圖示，以及隊伍清單的編號和頭像
 let toast = 0;
 function flash(text) {
   $('toast').textContent = text;
@@ -83,15 +83,17 @@ function flash(text) {
   clearTimeout(toast);
   toast = setTimeout(() => { $('toast').hidden = true; }, 2000);
 }
+const showPictures = on => document.documentElement.classList.toggle('pictures', on); // 隊伍清單顯示頭像或編號
 addEventListener('toggle-icons', async () => {
   const on = !gameIcons();
   try {
     if (on) flash('載入遊戲圖示…');
     await setGameIcons(on);
+    showPictures(on);
     store.set('gameIcons', on);
-    flash(on ? '已改用遊戲圖示' : '已改用自製圖示');
+    flash(on ? '已改用遊戲圖示和頭像' : '已改用自製圖示和編號');
   } catch (err) { console.error(err); flash('載入遊戲圖示失敗，請檢查網路'); }
 });
-if (store.get('gameIcons', false)) setGameIcons(true).catch(console.error);
+if (store.get('gameIcons', false)) { showPictures(true); setGameIcons(true).catch(console.error); }
 start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
