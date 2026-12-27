@@ -4,6 +4,7 @@ import { searchCards } from '../core/search.js';
 import { countAwakenings, awakeningName, WEAPON_GROUPS, ASSIST_AWAKENING, resonates } from '../core/awakenings.js';
 import { icon } from '../icon.js';
 import { useButton } from '../picking.js';
+import { portrait } from '../portrait.js';
 import { AWK_GROUPS, notOnWeapons, condition, pickSkills, pickAwakenings, awakeningRow, chips, wearerField, wearerOf, wearerFilter } from './parts.js';
 
 const EMPTY = () => ({ awakenings: [], active: [], main: null, type: null, maxCd: null, ownedOnly: false, sort: 'awk' });
@@ -73,7 +74,7 @@ function results() {
 function card(r) {
   const c = r.card, s = r.stage, n = countAwakenings(c.awakenings), wearer = wearerOf(db);
   return h('li', { class: 'panel' },
-    h('div', { class: 'top' }, h('div', {}, heading(c), h('div', {}, c.name)), s && h('div', { class: 'score' }, h('small', {}, 'CD '), `${s.cd}`)),
+    h('div', { class: 'top' }, portrait(c), h('div', {}, heading(c), h('div', {}, c.name)), s && h('div', { class: 'score' }, h('small', {}, 'CD '), `${s.cd}`)),
     h('ul', { class: 'tags' },
       f.awakenings.map(a => h('li', { class: 'hit' }, icon(a.base), `${awakeningName(a.base)} ×${n.get(a.base)}`)),
       wearer && resonates(wearer, c) && h('li', { class: 'reso' }, `✓ 可觸發共鳴`)),

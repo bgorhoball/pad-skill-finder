@@ -242,7 +242,7 @@ function slotView(s, i, refresh) {
   const details = (c, kind, back) => {
     const equip = c.awakenings.includes(ASSIST_AWAKENING), reso = kind === 'w' ? resonance(s, db.byId, form) : null;
     return [
-      h('div', {}, dots(c), h('strong', {}, c.name), !has(c) && h('span', { class: 'ver' }, '未有')),
+      h('div', { class: 'who' }, portrait(c), h('div', {}, dots(c), h('strong', {}, c.name), !has(c) && h('span', { class: 'ver' }, '未有'))),
       kind === 'm' && equip && h('p', { class: 'dim' }, '這是武器，應該放在武器一欄。'),
       kind === 'w' && !c.canAssist && h('p', { class: 'dim' }, '這隻不能繼承。'),
       kind === 'w' && c.canAssist && !equip && h('p', { class: 'dim' }, '不是裝備，只會帶技能，覺醒不會帶過去。'),

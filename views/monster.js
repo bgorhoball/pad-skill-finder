@@ -4,6 +4,7 @@ import { conditionsFrom } from '../core/search.js';
 import { EFFECTS } from '../core/skills.js';
 import { icon } from '../icon.js';
 import { useButton } from '../picking.js';
+import { portrait } from '../portrait.js';
 import { setConditions } from './skill.js';
 import { wearerField, wearerOf, wearerFilter } from './parts.js';
 import { resonates } from '../core/awakenings.js';
@@ -33,7 +34,7 @@ export function renderMonster(main, data, c, role) {
   const conds = c.skill ? conditionsFrom(c.skill.stages.at(-1).effects, EFFECTS) : [];
   main.replaceChildren(
     h('section', { class: 'panel' },
-      h('div', { class: 'top' }, h('div', {}, heading(c), h('h1', {}, c.name)), ownButton(c)),
+      h('div', { class: 'top' }, portrait(c), h('div', {}, heading(c), h('h1', {}, c.name)), ownButton(c)),
       skillView(c),
       c.leader && h('details', {}, h('summary', { class: 'dim' }, '隊長技能'), h('p', {}, clean(c.leader.text))),
       awkView(c),
@@ -62,7 +63,7 @@ function resultCard(r) {
   const awk = assist ? r.rows.filter(x => x.kind === 'awakening') : [];
   const rows = r.rows.filter(x => !awk.includes(x));
   return h('li', { class: 'panel' },
-    h('div', { class: 'top' }, h('div', {}, heading(c), h('div', {}, c.name), transformNote(c)),
+    h('div', { class: 'top' }, portrait(c), h('div', {}, heading(c), h('div', {}, c.name), transformNote(c)),
       h('div', { class: 'score' }, `${Math.round(r.score * 100)}`, h('small', {}, '%'))),
     (awk.length > 0 || wearer) && h('ul', { class: 'adiff' }, awk.map(x => h('li', { class: cls(x), title: x.label }, icon(x.base), `${x.got}/${x.need}`)),
       wearer && resonates(wearer, c) && h('li', { class: 'reso' }, '✓ 可觸發共鳴')),

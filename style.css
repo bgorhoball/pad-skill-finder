@@ -139,9 +139,11 @@ nav { gap: 0; } nav a { padding: 10px 8px; } #theme { min-width: 44px; font-size
 .readcell > div { display: grid; grid-template-columns: 2.5em 7em 1fr; align-items: center; gap: 4px 10px; min-width: 0; } .readcell > div > :last-child { grid-column: 1 / -1; font-size: .875rem; overflow-wrap: anywhere; }
 .crop { width: 64px; height: 64px; border-radius: 6px; background: var(--line); flex: none; } .why { display: block; color: var(--part); }
 .faces { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px 6px; max-width: 420px; margin: 6px 0; justify-items: center; }
-.portrait { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border: 2px solid var(--line); border-radius: 8px; color: var(--dim); font-size: .6875rem; font-variant-numeric: tabular-nums; }
+.portrait { --attr: #93a4b2; position: relative; flex: none; display: grid; place-items: center; width: 100%; aspect-ratio: 1; overflow: hidden; border: 2px solid var(--attr); border-radius: 8px; background: color-mix(in srgb, var(--attr) 40%, #10181f); color: #e6edf2; font-size: .6875rem; font-variant-numeric: tabular-nums; }
 .portrait canvas { position: absolute; inset: 0; width: 100%; height: 100%; visibility: hidden; }
 .portrait.loaded canvas { visibility: visible; } .portrait.loaded > span { visibility: hidden; }
-.portrait.weapon { width: 72%; border-radius: 6px; font-size: .5625rem; } .portrait.vacant { border-style: dashed; opacity: .5; }
-.frame0 { border-color: #e2483d; } .frame1 { border-color: #3c84e0; } .frame2 { border-color: #2f9e57; } .frame3 { border-color: #d9a919; } .frame4 { border-color: #9254c8; }
-:root:not(.pictures) .faces, :root.pictures .numbers { display: none; }
+.portrait.weapon { width: 72%; border-radius: 6px; font-size: .5625rem; } .portrait.vacant { border: 2px dashed var(--line); background: none; opacity: .5; }
+.frame0 { --attr: #e2483d; } .frame1 { --attr: #3c84e0; } .frame2 { --attr: #2f9e57; } .frame3 { --attr: #d9a919; } .frame4 { --attr: #9254c8; }
+:root:not(.pictures) :is(.faces, .portrait), :root.pictures .numbers { display: none; }
+.top > .portrait, .who > .portrait { width: 60px; } .top > .portrait + div { flex: 1; }
+.who { display: flex; align-items: center; gap: 12px; } .who > div { min-width: 0; overflow-wrap: anywhere; }

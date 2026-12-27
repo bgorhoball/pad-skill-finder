@@ -5,6 +5,7 @@ import { searchCards } from '../core/search.js';
 import { isEquipment } from '../core/match.js';
 import { condition, pickSkills, pickAwakenings, awakeningRow, chips, notOnWeapons } from './parts.js';
 import { useButton } from '../picking.js';
+import { portrait } from '../portrait.js';
 import { setWeapon } from './weapon.js';
 import { awakeningName, RESONANCE } from '../core/awakenings.js';
 
@@ -83,7 +84,7 @@ function results() {
 function card(r) {
   const c = r.card, s = r.stage, n = c.skill?.stages.length || 0;
   return h('li', { class: 'panel' },
-    h('div', { class: 'top' },
+    h('div', { class: 'top' }, portrait(c),
       h('div', {}, heading(c), h('div', {}, c.name), transformNote(c)),
       s && h('div', { class: 'score' }, h('small', {}, 'CD '), `${s.cd}`)),
     s && (f.active.length > 0 || !f.leader.length) && [
