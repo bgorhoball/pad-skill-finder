@@ -1,15 +1,18 @@
 // 寵物頭像。遊戲圖片不放在這個專案：需要時才由 PADDashFormation 下載，切出要用的一格，並存在手機。
-import { h, ATTR } from './ui.js';
+import { h, ATTR, store as settings } from './ui.js';
 
 const SHEETS = 'https://raw.githubusercontent.com/Mapaler/PADDashFormation/master/images/cards_ja/CARDS_';
 const PER_ROW = 10, CELL = 102, SIZE = 100; // 每張大圖有 10×10 隻
 const CACHE = 'portraits';
+const RECENT = 10000; // 這個編號之後的會預先下載，更舊的在看到時才下載
 
 const ready = new Map(); // 編號 → 已切好的圖，重畫時不用再讀
 const waiting = new Map(); // 大圖號 → Map(編號 → 等候的 canvas)
 
+const sheetUrl = n => `${SHEETS}${String(n).padStart(3, '0')}.PNG`;
+
 async function sheetBlob(n, fresh) {
-  const url = `${SHEETS}${String(n).padStart(3, '0')}.PNG`;
+  const url = sheetUrl(n);
   const store = await caches.open(CACHE).catch(() => null); // 不能儲存時仍可顯示
   const old = !fresh && await store?.match(url);
   if (old) return { blob: await old.blob(), stored: true };
@@ -70,4 +73,30 @@ export function portrait(c, className = '') {
   if (ready.has(c.id)) show(canvas, ready.get(c.id));
   else { wantedBy.set(el, [c.id, canvas]); observer.observe(el); }
   return el;
+}
+
+// ---- 預先下載，令離線時也看得到 ----
+/** 流動數據或開了省流量模式時不預先下載；瀏覽器不提供這項資料時當作可以 */
+export const onMobileData = () => { const c = navigator.connection; return c?.type === 'cellular' || c?.saveData === true; };
+
+let running = false;
+/** 由新至舊逐張下載，已有的略過，所以中途停了下次會繼續。allowed 變成 false 就停。 */
+export async function preload(maxId, allowed) {
+  if (running || !allowed() || onMobileData()) return;
+  running = true;
+  try {
+    const box = await caches.open(CACHE);
+    const have = new Set((await box.keys()).map(r => r.url));
+    const before = settings.get('portraitsUpTo', 0); // 上次的最新編號；那張大圖當時未滿，有新寵物就要重新下載
+    if (before && before < maxId) have.delete(sheetUrl(Math.ceil(before / 100)));
+    for (let n = Math.ceil(maxId / 100); n > RECENT / 100; n--) {
+      if (have.has(sheetUrl(n))) continue;
+      if (!allowed() || onMobileData()) return;
+      const r = await fetch(sheetUrl(n), { cache: 'no-cache', priority: 'low' });
+      if (r.ok) await box.put(sheetUrl(n), r);
+      else if (r.status !== 404) return; // 404：這個範圍未有圖片
+    }
+    settings.set('portraitsUpTo', maxId);
+  } catch (e) { console.warn('預先下載頭像', e.message); } // 斷線或空間不足：下次再繼續
+  finally { running = false; }
 }

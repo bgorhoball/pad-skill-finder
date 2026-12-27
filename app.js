@@ -2,6 +2,7 @@ import { loadCached, update, hydrate } from './core/data.js';
 import { isEquipment } from './core/match.js';
 import { h, button, store } from './ui.js';
 import { setGameIcons, gameIcons } from './icon.js';
+import { preload, onMobileData } from './portrait.js';
 import { renderSkill } from './views/skill.js';
 import { renderWeapon } from './views/weapon.js';
 import { renderMonster } from './views/monster.js';
@@ -68,6 +69,7 @@ async function start() {
     const fresh = await update(cached, say);
     if (fresh) { db = hydrate(fresh); route(); }
     showVersion(fresh || cached);
+    preloadPictures();
   } catch (err) {
     console.error(err);
     if (cached) showVersion(cached, '・未能檢查更新，使用手機上的資料');
@@ -81,9 +83,17 @@ function flash(text) {
   $('toast').textContent = text;
   $('toast').hidden = false;
   clearTimeout(toast);
-  toast = setTimeout(() => { $('toast').hidden = true; }, 2000);
+  toast = setTimeout(() => { $('toast').hidden = true; }, 3000);
 }
 const showPictures = on => document.documentElement.classList.toggle('pictures', on); // 隊伍清單顯示頭像或編號
+const picturesOn = () => document.documentElement.classList.contains('pictures');
+function preloadPictures() {
+  if (!db || !picturesOn()) return;
+  navigator.storage?.persist?.().catch(() => {});
+  preload(db.maxId, picturesOn);
+}
+navigator.connection?.addEventListener?.('change', preloadPictures); // 轉到 Wi-Fi 時繼續
+addEventListener('online', preloadPictures);
 addEventListener('toggle-icons', async () => {
   const on = !gameIcons();
   try {
@@ -91,7 +101,8 @@ addEventListener('toggle-icons', async () => {
     await setGameIcons(on);
     showPictures(on);
     store.set('gameIcons', on);
-    flash(on ? '已改用遊戲圖示和頭像' : '已改用自製圖示和編號');
+    if (on) preloadPictures();
+    flash(!on ? '已改用自製圖示和編號' : onMobileData() ? '已改用遊戲圖示和頭像，會在 Wi-Fi 時預先下載' : '已改用遊戲圖示和頭像，在背景下載供離線使用');
   } catch (err) { console.error(err); flash('載入遊戲圖示失敗，請檢查網路'); }
 });
 if (store.get('gameIcons', false)) { showPictures(true); setGameIcons(true).catch(console.error); }

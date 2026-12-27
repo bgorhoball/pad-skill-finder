@@ -104,7 +104,7 @@ main input[type=search] { width: 100%; }
 .entry.one { display: grid; grid-template-columns: 60px 1fr; column-gap: 12px; } .entry.one > * { grid-column: 2; }
 .entry.one > .awkrow { grid-column: 1; grid-row: 1 / span 3; align-self: center; } .entry.one .dim { margin-bottom: 0; }
 #theme { touch-action: manipulation; user-select: none; }
-#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--bg); white-space: nowrap; z-index: 1; }
+#toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translateX(-50%); margin: 0; padding: 10px 16px; border-radius: 8px; background: var(--ink); color: var(--bg); width: max-content; max-width: calc(100vw - 32px); text-align: center; z-index: 1; }
 nav { gap: 0; } nav a { padding: 10px 8px; } #theme { min-width: 44px; font-size: 1.25rem; padding: 0; }
 @media (max-width: 389px) { nav a { padding: 10px 6px; font-size: .875rem; } }
 @media (max-width: 339px) { nav a { padding: 10px 4px; } #theme { min-width: 36px; } }
