@@ -1,5 +1,6 @@
 import { h, button, segment, select, ownButton, awkIcons, owned, saveOwned } from '../ui.js';
 import { icon } from '../icon.js';
+import { portrait } from '../portrait.js';
 import { awakeningName, ASSIST_AWAKENING } from '../core/awakenings.js';
 import { POSITIONS, emptySlots, copySlots, summarize, compareTeams, parseTeam, arrangeTeam, cleanTeam, newId, resonance } from '../core/team.js';
 import { loadTeams, saveTeams, startPicking, stopPicking } from '../picking.js';
@@ -30,6 +31,11 @@ function add(slots, name = '') {
   teams.unshift(t); save();
   location.hash = `team/${t.id}`;
 }
+/** 清單上的隊伍縮圖：上排隊員，下排是各自的武器 */
+function faces(slots) {
+  const row = (kind, cls) => slots.map(s => { const c = db.byId.get(s[kind]); return c ? portrait(c, cls) : h('span', { class: `portrait vacant ${cls}` }); });
+  return h('span', { class: 'faces' }, row('m', ''), slots.some(s => db.byId.has(s.w)) && row('w', 'weapon'));
+}
 function paintList() {
   const paste = h('textarea', { id: 'paste', placeholder: '14405 12024 14452 14470' });
   const msg = h('p', { class: 'dim', role: 'status' });
@@ -53,7 +59,7 @@ function paintList() {
       const missing = t.slots.flatMap(s => [s.m, s.w]).map(x => db.byId.get(x)).filter(c => c && !has(c)).length;
       return h('li', {}, h('a', { class: 'panel teamcard', href: `#team/${t.id}` },
         h('strong', {}, t.name || '未命名隊伍'),
-        h('span', { class: 'dim' }, cards.length ? cards.map(c => c.id).join('・') : '還未輸入隊員'),
+        cards.length ? faces(t.slots) : h('span', { class: 'dim' }, '還未輸入隊員'),
         h('span', { class: 'dim' }, [cards.length > 0 && (missing ? `${missing} 隻未標記為「我有」` : '全部都有'), t.trial && '有試砌'].filter(Boolean).join('　'))));
     })),
     backup());

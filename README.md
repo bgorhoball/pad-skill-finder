@@ -23,7 +23,7 @@ npm run coverage -- <PADDashFormation>/monsters-info   # 找出解析器未認�
 - 執行時直接讀取 [PADDashFormation](https://github.com/Mapaler/PADDashFormation) 的 `ckey.json`、`mon_ja.json`、`skill_ja.json`。這些是維護者從日版遊戲擷取的資料，由維護者人手更新。
 - 每次開啟先比對 `ckey.json`，有新版才下載，並存入 IndexedDB 供離線使用。
 - 只公布、未在遊戲推出的寵物不會有資料。
-- 寵物資料版權屬 GungHo Online Entertainment。本 app 不包含遊戲圖片，repo 也不存放寵物資料。
+- 寵物資料版權屬 GungHo Online Entertainment。repo 不存放寵物資料和遊戲圖片；隊伍頭像在需要時由 PADDashFormation 下載，只存在使用者的裝置。
 
 ## 結構
 
