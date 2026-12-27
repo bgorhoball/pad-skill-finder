@@ -97,7 +97,7 @@ function split(img, mask, W, b, cap) {
 }
 
 /** 放大一行，再逐個字辨認 */
-function readLine(gray, W, H, group) {
+function readLine(gray, W, H, group, cut) {
   const hs = group.map(b => b.h).sort((a, b) => a - b), cap0 = hs[hs.length >> 1];
   const x0 = Math.max(0, Math.min(...group.map(b => b.x0)) - 2);
   const x1 = Math.min(W, Math.max(...group.map(b => b.x1)) + 5 * cap0); // 細小的數字可能未連進同一行，所以向右多讀一點
@@ -114,7 +114,7 @@ function readLine(gray, W, H, group) {
       const g = (gray[ya * W + xa] * (1 - tx) + gray[ya * W + xb] * tx) * (1 - ty) + (gray[yb * W + xa] * (1 - tx) + gray[yb * W + xb] * tx) * ty;
       const v = Math.max(0, Math.min(1, (g / peak - 0.35) / 0.6));
       img[y * w + x] = v;
-      if (v > 0.45) mask[y * w + x] = 1;
+      if (v > cut) mask[y * w + x] = 1;
     }
   }
   const parts = blobs(mask, w, h, 8).filter(b => b.h > SIZE * 0.1).sort((a, b) => a.x0 - b.x0);
@@ -135,13 +135,16 @@ function numbers(line) {
     const second = [];
     let lastScore = 0;
     if (chars[j].ch === '.') j++;
+    let end = chars[j - 1].x1;
     for (; j < chars.length && text.length < 5; j++) {
+      if (chars[j].y1 - chars[j].y0 < SIZE * 0.4 && chars[j].x0 - end < SIZE * 0.5) continue; // 壓縮造成的小雜點
       if (!level(chars[j])) break;
       const digits = chars[j].rank.filter(([c]) => c >= '0' && c <= '9');
-      if (chars[j].x0 - chars[j - 1].x1 > SIZE * 0.5) break;
+      if (chars[j].x0 - end > SIZE * 0.5) break;
       if (digits[0][1] < 0.3) { if (chars[j].x1 - chars[j].x0 > SIZE * 0.3 && chars[j].tall) score = 0; break; } // 後面還有字但讀不到
      
       text += digits[0][0]; lastScore = digits[0][1]; score = Math.min(score, lastScore);
+      end = chars[j].x1;
       second.push(digits[0][1] - digits[1][1]);
     }
     const x = line.x0 + N.x0 / line.k, h = (N.y1 - N.y0) / line.k;
@@ -151,10 +154,10 @@ function numbers(line) {
 }
 
 /** 可能讀錯的，畫面上要提示核對 */
-export const unsure = n => n.score < 0.7 || n.gap < 0.1 || n.id < 1000 || n.short;
+export const unsure = n => n.id < 1000 || n.short || (n.tries > 1 ? n.votes < 2 : n.score < 0.7 || n.gap < 0.1);
 
-/** 讀出圖中全部編號，附位置（像素）和把握程度。exists 用來排除把花紋當成最後一個數字的情況 */
-export function readNumbers({ data, width: W, height: H }, exists = () => true) {
+/** 讀出圖中全部編號，附位置（像素）和把握程度。exists 用來排除把花紋當成最後一個數字的情況；cut 是多亮才算筆畫 */
+export function readNumbers({ data, width: W, height: H }, exists = () => true, cut = 0.45) {
   const gray = new Uint8Array(W * H);
   for (let i = 0, p = 0; i < gray.length; i++, p += 4) gray[i] = Math.min(data[p], data[p + 1], data[p + 2]);
   const found = [];
@@ -165,7 +168,7 @@ export function readNumbers({ data, width: W, height: H }, exists = () => true) 
     for (const g of lines(parts)) {
       const tall = g.map(b => b.h).sort((a, b) => a - b)[g.length >> 1];
       if (Math.max(...g.map(b => b.x1)) - Math.min(...g.map(b => b.x0)) < 3 * tall || Math.max(...g.map(b => b.h)) > tall * 2) continue;
-      const line = readLine(gray, W, H, g);
+      const line = readLine(gray, W, H, g, cut);
       for (const n of line ? numbers(line) : []) {
         const shorter = Math.floor(n.id / 10);
         if (!exists(n.id) && n.lastScore < 0.6 && exists(shorter)) n.id = shorter;
@@ -174,6 +177,28 @@ export function readNumbers({ data, width: W, height: H }, exists = () => true) 
       }
     }
   }
+  return found;
+}
+
+/**
+ * 合併同一張圖不同大小的讀取結果（各有 scale），每個位置選最多次讀到的編號。
+ * 兩次或以上結果相同，比單獨一次的分數可靠。
+ */
+export function mergeReadings(readings, exists = () => true) {
+  const spots = [];
+  for (const { scale, numbers: list } of readings) for (const n of list) {
+    const m = { ...n, x: n.x / scale, y: n.y / scale, h: n.h / scale, left: n.left / scale };
+    const spot = spots.find(s => Math.abs(s[0].x - m.x) < m.h * 3 && Math.abs(s[0].y - m.y) < m.h);
+    spot ? spot.push(m) : spots.push([m]);
+  }
+  const found = spots.map(spot => {
+    const by = new Map();
+    for (const n of spot) by.has(n.id) ? by.get(n.id).push(n) : by.set(n.id, [n]);
+    const rank = l => (exists(l[0].id) ? 100 : 0) + String(l[0].id).length * 10 + l.length + Math.max(...l.map(n => n.score));
+    const votes = [...by.values()].sort((a, b) => rank(b) - rank(a))[0];
+    const best = votes.reduce((a, b) => (b.score > a.score ? b : a));
+    return { ...best, votes: votes.length, tries: readings.length };
+  });
   // 位數比同一張圖的其他編號少，可能是漏讀了尾數
   const longest = Math.max(0, ...found.map(n => String(n.id).length));
   return found.map(n => ({ ...n, short: String(n.id).length < longest }));

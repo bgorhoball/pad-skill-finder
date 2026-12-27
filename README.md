@@ -35,7 +35,7 @@ npm run coverage -- <PADDashFormation>/monsters-info   # 找出解析器未認�
 | `core/match.js` | 比對和排名 |
 | `core/leader.js` | 隊長技能分類 |
 | `core/team.js` | 隊伍統計和比較 |
-| `core/pdc.js` | 讀 PDC 圖片的 QR code；解碼用 [jsQR](https://github.com/cozmo/jsQR)（Apache-2.0，`vendor/`） |
+| `core/pdc.js` | 讀 PDC 圖片的 QR code；解碼用 [zxing-wasm](https://github.com/Sec-ant/zxing-wasm)（MIT，內含 Apache-2.0 的 zxing-cpp，`vendor/zxing/`） |
 | `core/ocr.js` | 從圖片讀出編號；字形範本 `core/glyphs.js` 由 `tools/make-glyphs.py` 產生 |
 | `core/guide.js` | 覺醒的繁中說明 |
 | `icon.js` | 自製覺醒圖示；連按兩下右上角的按鈕可改用遊戲圖示（由 PADDashFormation 載入，不存放在這裡） |

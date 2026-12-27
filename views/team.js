@@ -5,7 +5,7 @@ import { POSITIONS, emptySlots, copySlots, summarize, compareTeams, parseTeam, a
 import { loadTeams, saveTeams, startPicking, stopPicking } from '../picking.js';
 import { setWearer } from './parts.js';
 import { setWeapon } from './weapon.js';
-import { readNumbers, unsure } from '../core/ocr.js';
+import { readNumbers, mergeReadings, unsure } from '../core/ocr.js';
 import { parsePdc } from '../core/pdc.js';
 
 let db, root, teams, team, mode = 'orig', form = 'as';
@@ -70,22 +70,48 @@ async function readImage(blob, msg) {
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.drawImage(pic, 0, 0, canvas.width, canvas.height);
   pic.close();
-  const pixels = g.getImageData(0, 0, canvas.width, canvas.height);
-  const exact = await readQr(pixels);
+  const exact = await readQr(canvas);
   if (!msg.isConnected) return; // 已經離開這頁
   if (exact) return addAll(exact, '已由圖中的 QR code 讀入，包括超覺醒。');
-  const { teams: read } = arrangeTeam(readNumbers(pixels, id => db.byId.has(id)), db.byId, canvas.width);
+  if (canvas.width < 800) { msg.textContent = '圖片較小，正在放大再讀…'; await new Promise(r => setTimeout(r, 30)); }
+  const { teams: read } = arrangeTeam(readPrinted(canvas), db.byId, canvas.width);
   if (!read.length) { msg.textContent = '讀不到隊員的編號。圖片可能太小或太模糊，或者沒有 QR code 和「No」編號。請儲存原圖再試，或手動輸入。'; return; }
   paintCheck(canvas, read);
 }
 
 /** 有 PDC 的 QR code 就直接得到整隊；讀不到時回傳 null，改為辨認數字 */
-async function readQr({ data, width, height }) {
+async function readQr(canvas) {
   try {
-    await import('../vendor/jsQR.js');
-    const qr = self.jsQR(data, width, height, { inversionAttempts: 'dontInvert' });
-    return qr && parsePdc(qr.data, db.byId);
-  } catch (e) { console.warn('QR', e); return null; }
+    const { prepareZXingModule, readBarcodes } = await import('../vendor/zxing/reader/index.js');
+    prepareZXingModule({ overrides: { locateFile: () => new URL('../vendor/zxing/zxing_reader.wasm', import.meta.url).href } });
+    for (const k of [1, 2, 3]) { // 細圖要放大才讀到
+      if (k > 1 && canvas.width * canvas.height * k * k > 16e6) break;
+      for (const qr of await readBarcodes(enlarge(canvas, k), { formats: ['QRCode'], maxNumberOfSymbols: 4 })) {
+        const list = parsePdc(qr.text, db.byId);
+        if (list) return list;
+      }
+    }
+  } catch (e) { console.warn('QR', e); }
+  return null;
+}
+
+/** 放大後的像素 */
+function enlarge(canvas, k) {
+  const c = k === 1 ? canvas : h('canvas', { width: Math.round(canvas.width * k), height: Math.round(canvas.height * k) });
+  const g = c.getContext('2d', { willReadFrequently: true });
+  if (k !== 1) { g.imageSmoothingQuality = 'high'; g.drawImage(canvas, 0, 0, c.width, c.height); }
+  return g.getImageData(0, 0, c.width, c.height);
+}
+
+/** 辨認印在頭像上的編號。細圖用不同大小和筆畫門檻各讀一次，再投票。 */
+function readPrinted(canvas) {
+  const exists = id => db.byId.has(id);
+  const readings = [], sizes = [[1, [0.45]], [1.5, [0.45, 0.3]], [2, [0.45, 0.3]], [3, [0.45, 0.3]]];
+  for (const [scale, cuts] of canvas.width < 800 ? sizes : sizes.slice(0, 1)) {
+    const pixels = enlarge(canvas, scale);
+    for (const cut of cuts) readings.push({ scale, numbers: readNumbers(pixels, exists, cut) });
+  }
+  return mergeReadings(readings, exists);
 }
 
 let notice = '';
@@ -94,11 +120,13 @@ function addAll(list, text = '') {
   if (!made.length) return;
   teams.unshift(...made); save();
   notice = text;
-  if (made.length > 1) { paintList(); scrollTo(0, 0); } else location.hash = `team/${made[0].id}`;
+  if (made.length === 1) location.hash = `team/${made[0].id}`;
+  else if (location.hash === '#team') { paintList(); scrollTo(0, 0); } else location.hash = 'team';
 }
 
 /** 建立隊伍前先核對：每格顯示圖中的頭像、讀到的編號和名稱 */
 function paintCheck(canvas, read) {
+  history.pushState(null, '', '#team/check'); // 令返回鍵和「隊伍」分頁都可以離開這個畫面
   const result = read.map(() => emptySlots());
   const cell = (t, i, kind, n) => {
     const name = h('span', {}), box = h('div', { class: 'readcell' });
@@ -127,7 +155,7 @@ function paintCheck(canvas, read) {
   root.replaceChildren(
     h('section', { class: 'panel' }, h('h1', {}, '核對編號'),
       h('p', { role: 'status' }, `讀到 ${n} 個編號。`, h('span', { class: 'dim' }, '黃色框的請對照圖片改正，其餘也快速看一眼名稱。')),
-      h('div', { class: 'row' }, button('取消', () => paintList()))),
+      h('div', { class: 'row' }, button('取消', () => { location.hash = 'team'; }))),
     ...cells,
     h('div', { class: 'row' }, button(read.length > 1 ? `建立 ${read.length} 隊` : '建立隊伍', () => addAll(result), 'primary')));
   scrollTo(0, 0);

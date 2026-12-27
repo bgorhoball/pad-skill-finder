@@ -9,7 +9,7 @@ import { parseLeader, describeLeader } from '../core/leader.js';
 import { EFFECTS } from '../core/skills.js';
 import { GUIDE } from '../core/guide.js';
 import { BASE_AWAKENINGS, WEAPON_GROUPS, resonates, hasResonance } from '../core/awakenings.js';
-import { readNumbers, unsure } from '../core/ocr.js';
+import { readNumbers, mergeReadings, unsure } from '../core/ocr.js';
 import { GLYPHS, GLYPH_W, GLYPH_H } from '../core/glyphs.js';
 import { parsePdc } from '../core/pdc.js';
 import { hasIcon } from '../icon.js';
@@ -286,7 +286,7 @@ test('圖片：讀出 No 後面的編號，略過等級', () => {
     assert.deepEqual(r.map(n => n.id), [id], text);
     assert.equal(unsure(r[0]), false, text);
   }
-  const two = readNumbers(draw('No14394|No1152', { W: 400 }));
+  const two = mergeReadings([{ scale: 1, numbers: readNumbers(draw('No14394|No1152', { W: 400 })) }]);
   assert.deepEqual(two.map(n => [n.id, unsure(n)]).sort((a, b) => b[0] - a[0]), [[14394, false], [1152, true]]);
   assert.deepEqual(readNumbers(draw('LV99|14394')), []);
   assert.deepEqual(readNumbers({ data: new Uint8ClampedArray(40000).fill(255), width: 100, height: 100 }), []);
@@ -314,4 +314,12 @@ test('QR code：讀出 PDC 的隊員、武器和超覺醒', () => {
   const two = parsePdc('1,1]0}001,0f0}003,0f5]0}001,0f1', byId);
   assert.deepEqual([two[1][0].m, two[1][1].m, two[1][5].m], [3, 1, 1]);
   for (const bad of ['https://example.com/', '', '1,0]2}', 'x}001']) assert.equal(parsePdc(bad, byId), null);
+});
+
+test('圖片：細圖多讀幾次，選較完整而又存在的編號', () => {
+  const n = (id, x = 60) => ({ id, x, y: 100, h: 10, left: 0, score: 0.8, gap: 0.3 });
+  const big = (id, k) => ({ ...n(id, 60 * k), y: 100 * k, h: 10 * k });
+  const r = mergeReadings([{ scale: 1, numbers: [n(133), n(14028, 200)] }, { scale: 2, numbers: [big(13326, 2)] }, { scale: 3, numbers: [big(13326, 3), { ...big(14028, 3), x: 600 }] }], id => id !== 133);
+  assert.deepEqual(r.map(x => [x.id, x.votes, unsure(x)]), [[13326, 2, false], [14028, 2, false]]);
+  assert.equal(unsure(mergeReadings([{ scale: 1, numbers: [n(13326)] }, { scale: 2, numbers: [] }])[0]), true, '只讀到一次要核對');
 });
